@@ -23,6 +23,45 @@ export function classifyRole(roleName) {
   return 'general';
 }
 
+const isFullscreen = () => Boolean(
+  document.fullscreenElement ||
+  document.webkitFullscreenElement ||
+  document.body.classList.contains('pseudo-fullscreen')
+);
+
+async function toggleFullscreen(onFallbackHint) {
+  const el = document.documentElement;
+  if (document.fullscreenElement || document.webkitFullscreenElement) {
+    try {
+      if (document.exitFullscreen) await document.exitFullscreen();
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    } catch (_) {}
+    document.body.classList.remove('pseudo-fullscreen');
+    return;
+  }
+
+  if (document.body.classList.contains('pseudo-fullscreen')) {
+    document.body.classList.remove('pseudo-fullscreen');
+    return;
+  }
+
+  try {
+    if (el.requestFullscreen) {
+      await el.requestFullscreen();
+      return;
+    }
+    if (el.webkitRequestFullscreen) {
+      el.webkitRequestFullscreen();
+      return;
+    }
+  } catch (_) {}
+
+  // Fallback for iOS Safari / browsers that restrict Fullscreen API
+  document.body.classList.add('pseudo-fullscreen');
+  window.scrollTo(0, 1);
+  onFallbackHint?.();
+}
+
 let activeCleanup = null;
 
 export function destroyPerformance() {
@@ -49,9 +88,10 @@ export function renderPerformance({ app, me, userRoles, songs, initialSongId, on
       ? initialSongId
       : (songs.some(s => s.id === savedSong) ? savedSong : (songs[0]?.id || null)),
     semitones: 0,
-    accPref: 'auto', // 'auto' | 'sharp' | 'flat'
+    accPref: 'auto',
     fontScale: Number.isFinite(savedFont) ? Math.min(1.5, Math.max(0.85, savedFont)) : 1,
     rotateDismissed: false,
+    fsHintShown: false,
     pulseOn: false
   };
 
@@ -104,6 +144,7 @@ export function renderPerformance({ app, me, userRoles, songs, initialSongId, on
     const lyricsHtml = renderHighlightedText(displayLyrics, { mode: 'lyrics', esc });
 
     const showRotateHint = !state.rotateDismissed && LANDSCAPE_ROLES.has(roleType) && isPortraitNarrow();
+    const fsActive = isFullscreen();
 
     const roleSwitcher = userRoles.length > 1
       ? `<div class="perf-roles" role="tablist" aria-label="Switch instrument view">
@@ -145,15 +186,12 @@ export function renderPerformance({ app, me, userRoles, songs, initialSongId, on
     app.innerHTML = `
       <div class="perf-shell perf-${roleType}" style="--perf-scale:${state.fontScale}">
         <header class="perf-bar">
-          <div class="perf-bar-left">
+          <div class="perf-bar-top">
             <div class="brand perf-brand">GAGAN<span>HQ</span></div>
-            ${songNav}
-          </div>
-          <div class="perf-bar-right">
-            ${roleSwitcher}
-            <div class="perf-tools">
-              <button type="button" class="btn ghost icon-btn" id="font-down" title="Decrease text size" aria-label="Decrease text size">A-</button>
-              <button type="button" class="btn ghost icon-btn" id="font-up" title="Increase text size" aria-label="Increase text size">A+</button>
+            <div class="perf-top-actions">
+              <button type="button" class="btn ${fsActive ? 'fs-on' : 'ghost'} small-btn" id="fs-toggle" aria-pressed="${fsActive}" title="Toggle full screen">
+                ${fsActive ? '✕ Exit Full' : '⛶ Full Screen'}
+              </button>
               <div class="mode-toggle" role="group" aria-label="App mode">
                 <button type="button" class="mode-btn" id="to-mgmt">Manage</button>
                 <button type="button" class="mode-btn on" aria-current="true">Perform</button>
@@ -161,7 +199,24 @@ export function renderPerformance({ app, me, userRoles, songs, initialSongId, on
               <button type="button" class="btn ghost small-btn" id="perf-switch-user">Switch</button>
             </div>
           </div>
+
+          <div class="perf-bar-controls">
+            ${songNav}
+            <div class="perf-right-group">
+              ${roleSwitcher}
+              <div class="font-controls" role="group" aria-label="Text size">
+                <button type="button" class="btn ghost icon-btn" id="font-down" title="Decrease text size" aria-label="Decrease text size">A-</button>
+                <button type="button" class="btn ghost icon-btn" id="font-up" title="Increase text size" aria-label="Increase text size">A+</button>
+              </div>
+            </div>
+          </div>
         </header>
+
+        ${state.fsHintShown ? `
+          <div class="rotate-banner" role="status">
+            <span><b>Full Screen Tip:</b> On iPhone/iPad Safari, tap Share → <b>Add to Home Screen</b> to hide browser bars completely.</span>
+            <button type="button" class="x" id="dismiss-fs-hint" aria-label="Dismiss tip">×</button>
+          </div>` : ''}
 
         ${showRotateHint ? `
           <div class="rotate-banner" role="status">
@@ -189,6 +244,18 @@ export function renderPerformance({ app, me, userRoles, songs, initialSongId, on
     app.querySelector('#perf-switch-user')?.addEventListener('click', () => {
       destroyPerformance();
       onSwitchProfile();
+    });
+
+    app.querySelector('#fs-toggle')?.addEventListener('click', async () => {
+      await toggleFullscreen(() => {
+        state.fsHintShown = true;
+      });
+      render();
+    });
+
+    app.querySelector('#dismiss-fs-hint')?.addEventListener('click', () => {
+      state.fsHintShown = false;
+      render();
     });
 
     app.querySelector('#song-pick')?.addEventListener('change', e => {
@@ -232,7 +299,6 @@ export function renderPerformance({ app, me, userRoles, songs, initialSongId, on
       app.querySelector('.rotate-banner')?.remove();
     });
 
-    // Keyboardist transpose controls
     app.querySelector('#tr-down')?.addEventListener('click', () => {
       state.semitones = state.semitones <= -11 ? 0 : state.semitones - 1;
       render();
@@ -253,7 +319,6 @@ export function renderPerformance({ app, me, userRoles, songs, initialSongId, on
       });
     });
 
-    // Drummer visual beat pulse toggle
     const pulseBtn = app.querySelector('#beat-toggle');
     if (pulseBtn && song?.bpm) {
       pulseBtn.addEventListener('click', () => {
@@ -271,13 +336,18 @@ export function renderPerformance({ app, me, userRoles, songs, initialSongId, on
   }
 
   const onOrientationChange = () => render();
+  const onFsChange = () => render();
   window.addEventListener('orientationchange', onOrientationChange);
+  document.addEventListener('fullscreenchange', onFsChange);
+  document.addEventListener('webkitfullscreenchange', onFsChange);
   const mq = window.matchMedia('(orientation: portrait) and (max-width: 900px)');
   mq.addEventListener?.('change', onOrientationChange);
 
   activeCleanup = () => {
     stopPulse();
     window.removeEventListener('orientationchange', onOrientationChange);
+    document.removeEventListener('fullscreenchange', onFsChange);
+    document.removeEventListener('webkitfullscreenchange', onFsChange);
     mq.removeEventListener?.('change', onOrientationChange);
   };
 
