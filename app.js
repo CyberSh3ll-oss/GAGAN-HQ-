@@ -198,6 +198,16 @@ function shell(page) {
   };
 }
 
+// ---- Download helper ----
+function triggerJsonDownload(obj, filename) {
+  const a = Object.assign(document.createElement('a'), {
+    href: URL.createObjectURL(new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' })),
+    download: filename
+  });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
+}
+
 // ---- Dashboard ----
 async function viewDash() {
   const [songs, ps, logs, last] = await Promise.all([db.all('songs'), db.all('profiles'), db.all('activity_logs'), db.getSetting('lastBackup')]);
@@ -210,7 +220,7 @@ async function viewDash() {
   <div class="stats">${[['Songs', songs.length], ['Profiles on this device', ps.length]].map(([l, n]) => `<div class="card stat"><b>${n}</b><span>${l}</span></div>`).join('')}</div>
   <section class="card"><h3>Recent activity</h3>${recent.length ? `<ul class="feed">${recent.map(l =>
     `<li><b>${esc(l.actor)}</b> ${esc(l.text)} <small class="muted">${new Date(l.createdAt).toLocaleDateString()}</small></li>`).join('')}</ul>` : '<p class="muted">Nothing yet. Add a song to get started.</p>'}</section>
-  <section class="card"><h3>How storage works</h3><p class="muted">Everything is stored in this browser on this device. Nothing syncs between members: each member keeps their own copy. Use Backup to export your data. ${NOTE}</p></section>`);
+  <section class="card"><h3>How sharing works</h3><p class="muted">Each member keeps their own local copy on their device. Add songs once, then go to <a href="#songs">Songs</a> → <b>Share / Export Songs</b> to export only the songs and parts (Lyrics, Chords, Keys/BPM, or Notes) each bandmate needs. ${NOTE}</p></section>`);
   $('#dash-perf').onclick = () => openPerformance();
 }
 
@@ -224,7 +234,7 @@ function viewProfile() {
   };
 }
 
-// ---- Songs ----
+// ---- Songs (Add/Edit + Selective Song Export & Merge Import) ----
 const songForm = (s = {}) => `
   <form class="edit" data-id="${s.id || ''}" ${s.id ? 'hidden' : ''}>
     <label>Title
@@ -272,8 +282,64 @@ async function viewSongs() {
     songs.map(s => s.performanceKey).filter(Boolean)
   )].sort();
 
+  const autoOpenExport = sessionStorage.getItem('gh_open_export') === '1';
+  if (autoOpenExport) sessionStorage.removeItem('gh_open_export');
+
   view(`
-    <h1>Songs</h1>
+    <div class="row">
+      <h1>Songs</h1>
+      <div class="row">
+        <button type="button" class="btn ghost" id="btn-toggle-import">Import Songs</button>
+        <button type="button" class="btn ghost" id="btn-toggle-export" ${songs.length ? '' : 'disabled'}>Share / Export Songs</button>
+      </div>
+    </div>
+
+    <section class="card transfer-panel" id="song-import-box" hidden>
+      <div class="row">
+        <h3>Import Songs (Merge into Library)</h3>
+        <button type="button" class="x" id="close-import" aria-label="Close">×</button>
+      </div>
+      <p class="muted small">Import a GAGAN HQ song pack (or extract songs from a backup file). New songs are added, and matching songs update only the included parts—your profiles, PINs, and other songs stay untouched.</p>
+      <input type="file" id="song-imp-file" accept="application/json,.json">
+      <p class="msg" id="imp-msg"></p>
+    </section>
+
+    <section class="card transfer-panel" id="song-export-box" ${autoOpenExport && songs.length ? '' : 'hidden'}>
+      <div class="row">
+        <h3>Selective Song Export</h3>
+        <button type="button" class="x" id="close-export" aria-label="Close">×</button>
+      </div>
+      <p class="muted small">Choose <b>only</b> the songs and parts you want to share. Unchecked parts are completely excluded from the exported file (for example, export only <b>Lyrics</b> for the vocalist, or <b>Lyrics + Chords</b> for the guitarist).</p>
+
+      <h4>1. Choose what to include</h4>
+      <div class="checks export-fields">
+        <label><input type="checkbox" name="exp-field" value="meta" checked> Keys &amp; BPM</label>
+        <label><input type="checkbox" name="exp-field" value="chords" checked> Chords</label>
+        <label><input type="checkbox" name="exp-field" value="lyrics" checked> Lyrics</label>
+        <label><input type="checkbox" name="exp-field" value="notes"> Notes &amp; Cues</label>
+      </div>
+
+      <div class="row" style="margin-top:.4rem">
+        <h4>2. Choose songs (<span id="exp-count">${songs.length}</span> selected)</h4>
+        <div class="row">
+          <button type="button" class="btn ghost small-btn" id="exp-all">Select all</button>
+          <button type="button" class="btn ghost small-btn" id="exp-none">Clear</button>
+        </div>
+      </div>
+
+      <div class="export-song-list">
+        ${songs.map(s => `
+          <label class="export-song-item">
+            <input type="checkbox" name="exp-song" value="${esc(s.id)}" checked>
+            <span><b>${esc(s.title)}</b> <small class="muted">${esc([s.performanceKey && 'Key ' + s.performanceKey, s.bpm && s.bpm + ' BPM'].filter(Boolean).join(' · '))}</small></span>
+          </label>`).join('')}
+      </div>
+
+      <div class="row" style="margin-top:.5rem">
+        <button type="button" class="btn" id="run-song-export">Download Selected Songs (.json)</button>
+      </div>
+      <p class="msg" id="exp-msg"></p>
+    </section>
 
     <div class="inline">
       <input id="q" placeholder="Search songs, chords or lyrics">
@@ -312,6 +378,7 @@ async function viewSongs() {
               <h3>Song information</h3>
               <div class="row">
                 <button type="button" class="btn" data-perform="${esc(s.id)}">Perform</button>
+                <button type="button" class="btn ghost" data-export-one="${esc(s.id)}">Export</button>
                 <button type="button" class="btn ghost" data-edit="1">Edit song</button>
               </div>
             </div>
@@ -349,9 +416,99 @@ async function viewSongs() {
 
           ${songForm(s)}
         </details>
-      `).join('') || '<p class="muted">No songs yet. Add your first song above.</p>'}
+      `).join('') || '<p class="muted">No songs yet. Add your first song above or click <b>Import Songs</b>.</p>'}
     </div>
   `);
+
+  const impBox = $('#song-import-box');
+  const expBox = $('#song-export-box');
+  const setStatus = (el, text, ok = false) => {
+    if (!el) return;
+    el.textContent = text;
+    el.className = 'msg ' + (ok ? 'ok' : 'err');
+  };
+
+  const updateExpCount = () => {
+    const n = document.querySelectorAll('[name="exp-song"]:checked').length;
+    const el = $('#exp-count');
+    if (el) el.textContent = String(n);
+  };
+
+  $('#btn-toggle-import').onclick = () => {
+    impBox.hidden = !impBox.hidden;
+    if (!impBox.hidden) expBox.hidden = true;
+  };
+  $('#close-import').onclick = () => { impBox.hidden = true; };
+
+  $('#btn-toggle-export')?.addEventListener('click', () => {
+    expBox.hidden = !expBox.hidden;
+    if (!expBox.hidden) impBox.hidden = true;
+  });
+  $('#close-export')?.addEventListener('click', () => { expBox.hidden = true; });
+
+  $('#exp-all')?.addEventListener('click', () => {
+    document.querySelectorAll('[name="exp-song"]').forEach(cb => { cb.checked = true; });
+    updateExpCount();
+  });
+  $('#exp-none')?.addEventListener('click', () => {
+    document.querySelectorAll('[name="exp-song"]').forEach(cb => { cb.checked = false; });
+    updateExpCount();
+  });
+  expBox?.addEventListener('change', e => {
+    if (e.target.matches('[name="exp-song"]')) updateExpCount();
+  });
+
+  $('#run-song-export')?.addEventListener('click', async () => {
+    const expMsg = $('#exp-msg');
+    try {
+      const selectedIds = [...document.querySelectorAll('[name="exp-song"]:checked')].map(cb => cb.value);
+      const checkedFields = new Set([...document.querySelectorAll('[name="exp-field"]:checked')].map(cb => cb.value));
+      const pack = db.buildSongPack(songs, selectedIds, {
+        meta: checkedFields.has('meta'),
+        chords: checkedFields.has('chords'),
+        lyrics: checkedFields.has('lyrics'),
+        notes: checkedFields.has('notes')
+      });
+      const slug = pack.songs.length === 1
+        ? pack.songs[0].title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'song'
+        : `${pack.songs.length}-songs`;
+      triggerJsonDownload(pack, `gagan-hq-${slug}-${new Date().toISOString().slice(0, 10)}.json`);
+      await db.log(me.displayName, `exported ${pack.songs.length} song${pack.songs.length > 1 ? 's' : ''}`);
+      setStatus(expMsg, `Exported ${pack.songs.length} song${pack.songs.length > 1 ? 's' : ''} with only your selected parts.`, true);
+    } catch (err) {
+      setStatus(expMsg, err.message || String(err), false);
+    }
+  });
+
+  $('#song-imp-file').onchange = async e => {
+    const f = e.target.files[0];
+    const impMsg = $('#imp-msg');
+    if (!f) return;
+    try {
+      const parsed = db.validateSongImport(JSON.parse(await f.text()));
+      const labels = [
+        parsed.includedFields.meta && 'Keys & BPM',
+        parsed.includedFields.chords && 'Chords',
+        parsed.includedFields.lyrics && 'Lyrics',
+        parsed.includedFields.notes && 'Notes'
+      ].filter(Boolean).join(', ') || 'Title only';
+      const preview = parsed.songs.slice(0, 5).map(s => `• ${s.title}`).join('\n')
+        + (parsed.songs.length > 5 ? `\n• ...and ${parsed.songs.length - 5} more` : '');
+      if (!confirm(`Import ${parsed.songs.length} song${parsed.songs.length > 1 ? 's' : ''}?\n\nIncluded parts: ${labels}\n\n${preview}\n\nExisting profiles, PINs, and other songs will NOT be erased.`)) {
+        e.target.value = '';
+        return;
+      }
+      const res = await db.importSongsMerge(parsed.songs);
+      await db.log(me.displayName, `imported ${parsed.songs.length} song${parsed.songs.length > 1 ? 's' : ''}`);
+      await viewSongs();
+      const box = $('#song-import-box');
+      if (box) box.hidden = false;
+      setStatus($('#imp-msg'), `Done! Added ${res.added} new song${res.added === 1 ? '' : 's'} and updated ${res.updated}.`, true);
+    } catch (err) {
+      setStatus(impMsg, err.message || String(err), false);
+      e.target.value = '';
+    }
+  };
 
   const filter = () => {
     const t = $('#q').value.toLowerCase();
@@ -398,12 +555,25 @@ async function viewSongs() {
 
   $('#view').onclick = async e => {
     const perf = e.target.closest('[data-perform]');
+    const expOne = e.target.closest('[data-export-one]');
     const edit = e.target.closest('[data-edit]');
     const cancel = e.target.closest('[data-cancel]');
     const del = e.target.closest('[data-del]');
 
     if (perf) {
       openPerformance(perf.dataset.perform);
+      return;
+    }
+
+    if (expOne) {
+      const targetId = expOne.dataset.exportOne;
+      expBox.hidden = false;
+      impBox.hidden = true;
+      document.querySelectorAll('[name="exp-song"]').forEach(cb => {
+        cb.checked = cb.value === targetId;
+      });
+      updateExpCount();
+      expBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
 
@@ -436,7 +606,8 @@ async function viewSongs() {
 // ---- Controller Hub (local administration; not a security boundary) ----
 async function viewAdmin() {
   await refresh();
-  const ps = (await db.all('profiles')).sort((a, b) => a.createdAt - b.createdAt);
+  const [ps, songs] = await Promise.all([db.all('profiles'), db.all('songs')]);
+  ps.sort((a, b) => a.createdAt - b.createdAt);
   const row = p => { const ids = roleIds(p.id), self = p.id === me.id; return `
   <details class="member" data-id="${p.id}"><summary>${avatar(p, 36)}<div><b>${esc(p.displayName)}</b><small>${esc(rolesOf(p.id).join(', ') || 'No roles')}</small></div>
   ${p.pinHash ? '<span class="badge">PIN</span>' : ''}${p.isController ? '<span class="badge ctrl">controller</span>' : ''}</summary>
@@ -444,13 +615,27 @@ async function viewAdmin() {
   ${self ? '' : `<div class="checks"><label><input type="checkbox" name="ctrl" ${p.isController ? 'checked' : ''}>Controller</label></div>`}
   <div class="row"><button class="btn" data-a="save">Save</button>${self ? '' : '<button class="btn danger" data-a="remove">Remove profile</button>'}</div></div></details>`; };
   view(`<h1>Controller Hub</h1>
-  <div class="stats">${[['Profiles', ps.length], ['Roles', roles.length]].map(([l, n]) => `<div class="card stat"><b>${n}</b><span>${l}</span></div>`).join('')}</div>
+  <div class="stats">${[['Profiles', ps.length], ['Roles', roles.length], ['Songs', songs.length]].map(([l, n]) => `<div class="card stat"><b>${n}</b><span>${l}</span></div>`).join('')}</div>
   <p class="muted small">${NOTE}</p>
+  <section class="card">
+    <h3>Song Library &amp; Selective Sharing</h3>
+    <p class="muted small" style="margin-bottom:.75rem">Add all band songs once on this device, then export customized song packs with only the parts each band member needs.</p>
+    <div class="row">
+      <button type="button" class="btn" id="hub-manage-songs">Manage Songs</button>
+      <button type="button" class="btn ghost" id="hub-share-songs">Export Role-Specific Song Pack</button>
+    </div>
+  </section>
   <section class="card"><h3>Profiles on this device</h3><div class="list">${ps.map(row).join('')}</div></section>
   <section class="card"><h3>Roles</h3><form id="rf" class="inline"><input name="name" placeholder="New custom role" maxlength="40" required>
   <select name="category"><option value="custom">Custom</option><option value="musical">Musical</option><option value="technical">Technical</option></select>
   <button class="btn">Add role</button></form><p class="msg" id="msg"></p><div class="chips">${roles.map(r =>
     `<span class="chip">${esc(r.name)}<button class="x" data-delrole="${r.id}" title="Delete role">×</button></span>`).join('')}</div></section>`);
+
+  $('#hub-manage-songs').onclick = () => { location.hash = '#songs'; };
+  $('#hub-share-songs').onclick = () => {
+    sessionStorage.setItem('gh_open_export', '1');
+    location.hash = '#songs';
+  };
 
   $('#rf').onsubmit = async e => {
     e.preventDefault();
@@ -483,10 +668,7 @@ async function viewAdmin() {
 // ---- Backup and restore ----
 async function download(tag = 'backup') {
   const data = { app: 'gagan-hq', version: 1, exportedAt: new Date().toISOString(), stores: await db.dump() };
-  const a = Object.assign(document.createElement('a'), {
-    href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' })),
-    download: `gagan-hq-${tag}-${new Date().toISOString().slice(0, 10)}.json` });
-  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
+  triggerJsonDownload(data, `gagan-hq-${tag}-${new Date().toISOString().slice(0, 10)}.json`);
   if (tag === 'backup') await db.setSetting('lastBackup', Date.now());
 }
 
