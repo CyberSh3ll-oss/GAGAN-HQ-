@@ -1,16 +1,14 @@
-&#x20;\<div align="center">
+ <div align="center">
 
-\<img src="[https://readme-typing-svg.demolab.com?font=Orbitron&weight=800&size=35&duration=2500&pause=900&color=DC143C&center=true&vCenter=true&width=750&lines=GAGAN+HQ;THE+PRIVATE+BAND+HEADQUARTERS;ONE+BAND.+ONE+PLATFORM](https://readme-typing-svg.demolab.com?font=Orbitron\&weight=800\&size=35\&duration=2500\&pause=900\&color=DC143C\&center=true\&vCenter=true\&width=750\&lines=GAGAN+HQ;THE+PRIVATE+BAND+HEADQUARTERS;ONE+BAND.+ONE+PLATFORM)." alt="GAGAN HQ animated title" />
+<img src="https://readme-typing-svg.demolab.com?font=Orbitron&weight=800&size=35&duration=2500&pause=900&color=DC143C&center=true&vCenter=true&width=750&lines=GAGAN+HQ;THE+PRIVATE+BAND+HEADQUARTERS;ONE+BAND.+ONE+PLATFORM." alt="GAGAN HQ animated title" />
 
 ### THE PRIVATE DIGITAL HEADQUARTERS FOR GAGAN
 
-\<img src="[https://img.shields.io/badge/STATUS-IN_DEVELOPMENT-DC143C?style=for-the-badge](https://img.shields.io/badge/STATUS-IN_DEVELOPMENT-DC143C?style=for-the-badge)" /> \<img src="[https://img.shields.io/badge/ACCESS-PRIVATE-111111?style=for-the-badge](https://img.shields.io/badge/ACCESS-PRIVATE-111111?style=for-the-badge)" /> \<img src="[https://img.shields.io/badge/APPROACH-SECURITY_FIRST-8B0000?style=for-the-badge](https://img.shields.io/badge/APPROACH-SECURITY_FIRST-8B0000?style=for-the-badge)" />
-
-\<br/>
+<img src="https://img.shields.io/badge/STATUS-IN_DEVELOPMENT-DC143C?style=for-the-badge" /> <img src="https://img.shields.io/badge/ACCESS-PRIVATE-111111?style=for-the-badge" /> <img src="https://img.shields.io/badge/APPROACH-SECURITY_FIRST-8B0000?style=for-the-badge" />
 
 **One band. One platform. Everything organized.**
 
-\</div>
+</div>
 
 ---
 
@@ -28,16 +26,16 @@ No more scattered information. No more confusion.
 
 ## ◈ The Platform
 
-| MODULE              | DESCRIPTION                             |
-| :------------------ | :-------------------------------------- |
-| 🎛️ Controller Hub  | Centralized band administration         |
+| MODULE | DESCRIPTION |
+|:---|:---|
+| 🎛️ Controller Hub | Centralized band administration |
 | 👥 Member Dashboard | Individual member accounts and profiles |
-| 🎸 Music Library    | Organized songs, keys, BPM and lyrics   |
-| 🎼 Setlist Manager  | Create and manage performance setlists  |
-| 📅 Events           | Rehearsals, gigs and recording sessions |
-| 📢 Announcements    | Important band updates                  |
-| ✅ Tasks             | Assignments and activity tracking       |
-| 🔐 Security         | Authentication and access control       |
+| 🎸 Music Library | Organized songs, keys, BPM and lyrics |
+| 🎼 Setlist Manager | Create and manage performance setlists |
+| 📅 Events | Rehearsals, gigs and recording sessions |
+| 📢 Announcements | Important band updates |
+| ✅ Tasks | Assignments and activity tracking |
+| 🔐 Security | Authentication and access control |
 
 ---
 
@@ -62,7 +60,6 @@ flowchart TD
 Every band member gets an individual account with a personalized workspace.
 
 **Musicians**
-
 - Singer
 - Guitarist
 - Bassist
@@ -71,7 +68,6 @@ Every band member gets an individual account with a personalized workspace.
 - Percussionist
 
 **Technical Crew**
-
 - Sound Engineer
 - Drum Technician
 - Stage Technician
@@ -85,18 +81,17 @@ Members can have multiple roles. The Controller manages permissions independentl
 
 GAGAN HQ follows a security-first development approach.
 
-| SECURITY LAYER      | TECHNOLOGY / APPROACH             |
-| :------------------ | :-------------------------------- |
-| Authentication      | Supabase Auth                     |
-| Access Control      | Role-Based Permissions            |
-| Database Protection | PostgreSQL + RLS                  |
-| Transport           | HTTPS                             |
-| Secrets             | Server-side environment variables |
-| Monitoring          | Audit Logging                     |
-| Recovery            | Database Backups                  |
+| SECURITY LAYER | TECHNOLOGY / APPROACH |
+|:---|:---|
+| Authentication | Supabase Auth |
+| Access Control | Role-Based Permissions |
+| Database Protection | PostgreSQL + RLS |
+| Transport | HTTPS |
+| Secrets | Server-side environment variables |
+| Monitoring | Audit Logging |
+| Recovery | Database Backups |
 
 **Core security principles**
-
 - Invitation-only registration.
 - Least-privilege access.
 - Backend-enforced permissions.
@@ -112,20 +107,20 @@ GAGAN HQ follows a security-first development approach.
 
 ## ⚙️ Technology Stack
 
-\<p align="center">
-&#x20; \<img src="[https://skillicons.dev/icons?i=html,css,js,react,supabase,postgres,netlify,git,github](https://skillicons.dev/icons?i=html,css,js,react,supabase,postgres,netlify,git,github)" />
-\</p>
+<div align="center">
+<img src="https://skillicons.dev/icons?i=html,css,js,react,supabase,postgres,netlify,git,github" alt="Technology stack icons" />
+</div>
 
-| TECHNOLOGY              | PURPOSE                     |
-| :---------------------- | :-------------------------- |
-| HTML / CSS / JavaScript | Frontend                    |
-| React                   | User interface, if selected |
-| Supabase                | Backend services            |
-| PostgreSQL              | Database                    |
-| Supabase Auth           | Authentication              |
-| Supabase RLS            | Database security           |
-| Netlify                 | Deployment                  |
-| GitHub                  | Version control             |
+| TECHNOLOGY | PURPOSE |
+|:---|:---|
+| HTML / CSS / JavaScript | Frontend |
+| React | User interface, if selected |
+| Supabase | Backend services |
+| PostgreSQL | Database |
+| Supabase Auth | Authentication |
+| Supabase RLS | Database security |
+| Netlify | Deployment |
+| GitHub | Version control |
 
 ---
 
@@ -179,9 +174,9 @@ Security features must be tested before being marked operational.
 
 ---
 
-\<div align="center">
+<div align="center">
 
-\<img src="[https://readme-typing-svg.demolab.com?font=Orbitron&weight=700&size=20&duration=3000&pause=1000&color=DC143C&center=true&vCenter=true&width=600&lines=LESS+CONFUSION.;BETTER+COORDINATION.;MORE+MUSIC](https://readme-typing-svg.demolab.com?font=Orbitron\&weight=700\&size=20\&duration=3000\&pause=1000\&color=DC143C\&center=true\&vCenter=true\&width=600\&lines=LESS+CONFUSION.;BETTER+COORDINATION.;MORE+MUSIC)." alt="Animated GAGAN slogan" />
+<img src="https://readme-typing-svg.demolab.com?font=Orbitron&weight=700&size=20&duration=3000&pause=1000&color=DC143C&center=true&vCenter=true&width=600&lines=LESS+CONFUSION.;BETTER+COORDINATION.;MORE+MUSIC." alt="Animated GAGAN slogan" />
 
 ### GAGAN HQ
 
@@ -189,4 +184,4 @@ Security features must be tested before being marked operational.
 
 ❤️
 
-\</div>
+</div>
