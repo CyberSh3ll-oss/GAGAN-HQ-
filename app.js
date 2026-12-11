@@ -148,43 +148,208 @@ function viewProfile() {
 }
 
 // ---- Songs ----
-const songForm = (s = {}) => `<form class="edit" data-id="${s.id || ''}">
-  <label>Title<input name="title" value="${esc(s.title)}" maxlength="120" required></label>
-  <div class="inline"><label>Original key<input name="originalKey" value="${esc(s.originalKey)}" maxlength="10"></label>
-  <label>Performance key<input name="performanceKey" value="${esc(s.performanceKey)}" maxlength="10"></label>
-  <label>BPM<input name="bpm" type="number" min="20" max="400" value="${esc(s.bpm)}"></label></div>
-  <label>Chords<textarea name="chords" rows="4">${esc(s.chords)}</textarea></label>
-  <label>Lyrics<textarea name="lyrics" rows="6">${esc(s.lyrics)}</textarea></label>
-  <label>Notes<textarea name="notes" rows="2">${esc(s.notes)}</textarea></label>
-  <div class="row"><button class="btn">${s.id ? 'Save song' : 'Add song'}</button>${s.id ? '<button type="button" class="btn danger" data-del="1">Delete</button>' : ''}</div></form>`;
+
+// ---- Songs ----
+const songForm = (s = {}) => `
+  <form class="edit" data-id="${s.id || ''}" ${s.id ? 'hidden' : ''}>
+    <label>Title
+      <input name="title" value="${esc(s.title)}" maxlength="120" required>
+    </label>
+
+    <div class="inline">
+      <label>Original key
+        <input name="originalKey" value="${esc(s.originalKey)}" maxlength="10">
+      </label>
+      <label>Performance key
+        <input name="performanceKey" value="${esc(s.performanceKey)}" maxlength="10">
+      </label>
+      <label>BPM
+        <input name="bpm" type="number" min="20" max="400" value="${esc(s.bpm)}">
+      </label>
+    </div>
+
+    <label>Chords
+      <textarea name="chords" rows="4">${esc(s.chords)}</textarea>
+    </label>
+
+    <label>Lyrics
+      <textarea name="lyrics" rows="8">${esc(s.lyrics)}</textarea>
+    </label>
+
+    <label>Notes
+      <textarea name="notes" rows="4">${esc(s.notes)}</textarea>
+    </label>
+
+    <div class="row">
+      <button class="btn">${s.id ? 'Save changes' : 'Add song'}</button>
+      ${s.id ? '<button type="button" class="btn ghost" data-cancel="1">Cancel</button><button type="button" class="btn danger" data-del="1">Delete song</button>' : ''}
+    </div>
+  </form>`;
+
+const songText = (value) => `
+  <div style="white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.9;margin-top:.5rem">${esc(value || 'Not added yet.')}</div>`;
 
 async function viewSongs() {
-  const songs = (await db.all('songs')).sort((a, b) => a.title.localeCompare(b.title));
-  const keys = [...new Set(songs.map(s => s.performanceKey).filter(Boolean))].sort();
-  view(`<h1>Songs</h1><div class="inline"><input id="q" placeholder="Search title, chords or lyrics"><select id="k"><option value="">All keys</option>${keys.map(k => `<option>${esc(k)}</option>`).join('')}</select></div>
-  <details class="member"><summary><b>+ Add a song</b></summary>${songForm()}</details>
-  <div class="list">${songs.map(s => `<details class="member song" data-k="${esc(s.performanceKey)}" data-t="${esc([s.title, s.originalKey, s.performanceKey, s.chords, s.lyrics, s.notes].join(' ').toLowerCase())}">
-    <summary><div><b>${esc(s.title)}</b><small>${esc([s.performanceKey && 'Key ' + s.performanceKey, s.bpm && s.bpm + ' BPM'].filter(Boolean).join(' · ') || 'No key or tempo yet')}</small></div></summary>${songForm(s)}</details>`).join('')
-    || '<p class="muted">No songs yet. Add your first song above.</p>'}</div>`);
-  const filter = () => { const t = $('#q').value.toLowerCase(), k = $('#k').value;
-    document.querySelectorAll('.song').forEach(d => d.hidden = !(d.dataset.t.includes(t) && (!k || d.dataset.k === k))); };
-  $('#q').oninput = $('#k').onchange = filter;
-  $('#view').onsubmit = async e => {
-    e.preventDefault();
-    const f = e.target, id = f.dataset.id, v = Object.fromEntries(new FormData(f));
-    try {
-      const s = await db.put('songs', { ...(songs.find(x => x.id === id) || {}), ...v, title: v.title.trim(), bpm: v.bpm ? +v.bpm : null });
-      await db.log(me.displayName, `${id ? 'updated' : 'added'} the song "${s.title}"`);
-      viewSongs();
-    } catch (x) { alert(x.message); }
+  const songs = (await db.all('songs'))
+    .sort((a, b) => a.title.localeCompare(b.title));
+
+  const keys = [...new Set(
+    songs.map(s => s.performanceKey).filter(Boolean)
+  )].sort();
+
+  view(`
+    <h1>Songs</h1>
+
+    <div class="inline">
+      <input id="q" placeholder="Search songs, chords or lyrics">
+      <select id="k">
+        <option value="">All keys</option>
+        ${keys.map(k => `<option>${esc(k)}</option>`).join('')}
+      </select>
+    </div>
+
+    <details class="member">
+      <summary><b>+ Add a new song</b></summary>
+      ${songForm()}
+    </details>
+
+    <div class="list">
+      ${songs.map(s => `
+        <details class="member song"
+          data-k="${esc(s.performanceKey)}"
+          data-t="${esc([s.title, s.originalKey, s.performanceKey, s.chords, s.lyrics, s.notes].join(' ').toLowerCase())}">
+
+          <summary>
+            <div>
+              <b>${esc(s.title)}</b>
+              <small>
+                ${esc([
+                  s.performanceKey && 'Key ' + s.performanceKey,
+                  s.bpm && s.bpm + ' BPM'
+                ].filter(Boolean).join(' · ') || 'No key or tempo yet')}
+              </small>
+            </div>
+          </summary>
+
+          <div class="edit song-view">
+            <div class="row">
+              <h3>Song information</h3>
+              <button type="button" class="btn" data-edit="1">Edit song</button>
+            </div>
+
+            <div class="stats">
+              <div class="card stat">
+                <span>Original key</span>
+                <b>${esc(s.originalKey || '—')}</b>
+              </div>
+              <div class="card stat">
+                <span>Performance key</span>
+                <b>${esc(s.performanceKey || '—')}</b>
+              </div>
+              <div class="card stat">
+                <span>Tempo</span>
+                <b>${esc(s.bpm || '—')} ${s.bpm ? 'BPM' : ''}</b>
+              </div>
+            </div>
+
+            <section class="card">
+              <h3>Chords</h3>
+              ${songText(s.chords)}
+            </section>
+
+            <section class="card">
+              <h3>Lyrics</h3>
+              ${songText(s.lyrics)}
+            </section>
+
+            <section class="card">
+              <h3>Notes</h3>
+              ${songText(s.notes)}
+            </section>
+          </div>
+
+          ${songForm(s)}
+        </details>
+      `).join('') || '<p class="muted">No songs yet. Add your first song above.</p>'}
+    </div>
+  `);
+
+  const filter = () => {
+    const t = $('#q').value.toLowerCase();
+    const k = $('#k').value;
+
+    document.querySelectorAll('.song').forEach(d => {
+      d.hidden = !(
+        d.dataset.t.includes(t) &&
+        (!k || d.dataset.k === k)
+      );
+    });
   };
+
+  $('#q').oninput = $('#k').onchange = filter;
+
+  // Save new songs and edited songs
+  $('#view').onsubmit = async e => {
+    if (!e.target.matches('form.edit')) return;
+
+    e.preventDefault();
+
+    const f = e.target;
+    const id = f.dataset.id;
+    const v = Object.fromEntries(new FormData(f));
+
+    try {
+      const s = await db.put('songs', {
+        ...(songs.find(x => x.id === id) || {}),
+        ...v,
+        title: v.title.trim(),
+        bpm: v.bpm ? +v.bpm : null
+      });
+
+      await db.log(
+        me.displayName,
+        `${id ? 'updated' : 'added'} the song "${s.title}"`
+      );
+
+      await viewSongs();
+
+    } catch (x) {
+      alert(x.message);
+    }
+  };
+
+  // View, edit, cancel and delete actions
   $('#view').onclick = async e => {
-    if (!e.target.closest('[data-del]')) return;
-    const s = songs.find(x => x.id === e.target.closest('form').dataset.id);
-    if (!confirm(`Delete "${s.title}"? This cannot be undone.`)) return;
-    await db.del('songs', s.id); await db.log(me.displayName, `deleted the song "${s.title}"`); viewSongs();
+    const edit = e.target.closest('[data-edit]');
+    const cancel = e.target.closest('[data-cancel]');
+    const del = e.target.closest('[data-del]');
+
+    if (edit) {
+      const d = edit.closest('.song');
+      d.querySelector('.song-view').hidden = true;
+      d.querySelector('form.edit').hidden = false;
+      return;
+    }
+
+    if (cancel) {
+      viewSongs();
+      return;
+    }
+
+    if (del) {
+      const f = del.closest('form');
+      const id = f.dataset.id;
+      const s = songs.find(x => x.id === id);
+
+      if (!s || !confirm(`Delete "${s.title}"? This cannot be undone.`)) return;
+
+      await db.del('songs', s.id);
+      await db.log(me.displayName, `deleted the song "${s.title}"`);
+      viewSongs();
+    }
   };
 }
+
 
 // ---- Controller Hub (local administration; not a security boundary) ----
 async function viewAdmin() {
