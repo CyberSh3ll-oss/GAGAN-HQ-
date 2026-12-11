@@ -1,187 +1,63 @@
- <div align="center">
+<div align="center">
 
 <img src="https://readme-typing-svg.demolab.com?font=Orbitron&weight=800&size=35&duration=2500&pause=900&color=DC143C&center=true&vCenter=true&width=750&lines=GAGAN+HQ;THE+PRIVATE+BAND+HEADQUARTERS;ONE+BAND.+ONE+PLATFORM." alt="GAGAN HQ animated title" />
 
-### THE PRIVATE DIGITAL HEADQUARTERS FOR GAGAN
+### LOCAL-FIRST BAND HEADQUARTERS
 
-<img src="https://img.shields.io/badge/STATUS-IN_DEVELOPMENT-DC143C?style=for-the-badge" /> <img src="https://img.shields.io/badge/ACCESS-PRIVATE-111111?style=for-the-badge" /> <img src="https://img.shields.io/badge/APPROACH-SECURITY_FIRST-8B0000?style=for-the-badge" />
-
-**One band. One platform. Everything organized.**
+<img src="https://img.shields.io/badge/STATUS-IN_DEVELOPMENT-DC143C?style=for-the-badge" /> <img src="https://img.shields.io/badge/STORAGE-LOCAL_ONLY-111111?style=for-the-badge" /> <img src="https://img.shields.io/badge/BACKEND-NONE-8B0000?style=for-the-badge" />
 
 </div>
 
 ---
 
-## ✦ What is GAGAN HQ?
+## What is GAGAN HQ?
 
-GAGAN HQ is a private band management platform designed to bring the entire GAGAN ecosystem into one organized digital space.
+A private band management app that runs entirely in your browser. No server, no accounts in the cloud, no paid services.
 
-From musicians and technical crew to songs, setlists, rehearsals and live performances — everything is managed through a centralized platform.
+Built with HTML, CSS, vanilla JavaScript and IndexedDB. Hosted as a static site on Netlify.
 
-No more scattered information. No more confusion.
+## How your data works (please read)
 
-**Just GAGAN, organized.**
+- **Every device has its own independent copy.** Data is stored in that browser's IndexedDB.
+- **Nothing syncs between members.** If you add a song on your phone, it does not appear on a bandmate's phone.
+- **Data survives** page refreshes, browser restarts and going offline.
+- **Data is lost** if you clear site data, uninstall the browser or switch devices, unless you made a backup.
+- **Back up regularly:** Backup > Download backup. Restore from the same page on any device.
 
----
+## Security: what it is and is not
 
-## ◈ The Platform
+Profiles, PINs and the Controller flag are a **local convenience**, not security.
 
-| MODULE | DESCRIPTION |
-|:---|:---|
-| 🎛️ Controller Hub | Centralized band administration |
-| 👥 Member Dashboard | Individual member accounts and profiles |
-| 🎸 Music Library | Organized songs, keys, BPM and lyrics |
-| 🎼 Setlist Manager | Create and manage performance setlists |
-| 📅 Events | Rehearsals, gigs and recording sessions |
-| 📢 Announcements | Important band updates |
-| ✅ Tasks | Assignments and activity tracking |
-| 🔐 Security | Authentication and access control |
+- A PIN keeps casual users out of your profile. It does not protect against anyone who can open this browser's developer tools or storage.
+- The Controller flag only decides which screens are shown. It is not verified by any server.
+- Backup files contain PIN hashes (salted PBKDF2), never PINs. Treat backup files as private.
+- Do not store anything in GAGAN HQ that must stay secret.
 
----
+## Features in this version
 
-## ⚡ How It Works
+- Local profiles with roles, optional PIN, picture and profile switching
+- First profile on a device becomes the Controller; the Controller Hub manages local profiles and roles
+- Music library: title, keys, BPM, chords, lyrics, notes, search and key filter
+- Activity feed
+- JSON backup and restore with validation, confirmation and an automatic safety backup
+- The database already contains stores for setlists, events, announcements, tasks and personal notes. Their screens are the next step.
 
-```mermaid
-flowchart TD
-    A["🎛️ CONTROLLER HUB"] --> B["👥 MEMBERS & ROLES"]
-    B --> C["🎸 SHARED MUSIC LIBRARY"]
-    C --> D["🎼 SETLIST MANAGER"]
-    D --> E["📅 EVENTS & REHEARSALS"]
-    E --> F["🎤 GAGAN PERFORMANCES"]
+## Deploy
 
-    style A fill:#500015,color:#fff,stroke:#DC143C
-    style F fill:#500015,color:#fff,stroke:#DC143C
+1. Push these files to your GitHub repository.
+2. In Netlify, import the repository (or drag the folder in). No build command; publish directory is the repository root.
+3. Open the site over HTTPS (Netlify does this). PIN hashing needs a secure context; `localhost` also works.
+
+## Run locally
+
+Serve the folder with any static server, for example `python3 -m http.server`, and open `http://localhost:8000`. Opening `index.html` directly will not work because the app uses JavaScript modules.
+
+## Project layout
+
 ```
-
----
-
-## 🎸 Built Around Every Member
-
-Every band member gets an individual account with a personalized workspace.
-
-**Musicians**
-- Singer
-- Guitarist
-- Bassist
-- Drummer
-- Keyboardist
-- Percussionist
-
-**Technical Crew**
-- Sound Engineer
-- Drum Technician
-- Stage Technician
-- Custom roles
-
-Members can have multiple roles. The Controller manages permissions independently of musical roles.
-
----
-
-## 🔐 Security Is Not Optional
-
-GAGAN HQ follows a security-first development approach.
-
-| SECURITY LAYER | TECHNOLOGY / APPROACH |
-|:---|:---|
-| Authentication | Supabase Auth |
-| Access Control | Role-Based Permissions |
-| Database Protection | PostgreSQL + RLS |
-| Transport | HTTPS |
-| Secrets | Server-side environment variables |
-| Monitoring | Audit Logging |
-| Recovery | Database Backups |
-
-**Core security principles**
-- Invitation-only registration.
-- Least-privilege access.
-- Backend-enforced permissions.
-- Private member information.
-- Protection against privilege escalation.
-- Protection against unauthorized database access.
-- No exposed service-role keys.
-- Security testing before launch.
-
-> A private link is not security. Every account, request and database operation must be properly authorized.
-
----
-
-## ⚙️ Technology Stack
-
-<div align="center">
-<img src="https://skillicons.dev/icons?i=html,css,js,react,supabase,postgres,netlify,git,github" alt="Technology stack icons" />
-</div>
-
-| TECHNOLOGY | PURPOSE |
-|:---|:---|
-| HTML / CSS / JavaScript | Frontend |
-| React | User interface, if selected |
-| Supabase | Backend services |
-| PostgreSQL | Database |
-| Supabase Auth | Authentication |
-| Supabase RLS | Database security |
-| Netlify | Deployment |
-| GitHub | Version control |
-
----
-
-## 🚀 Development Roadmap
-
-- [ ] Phase 0 — Security Architecture
-- [ ] Phase 1 — Authentication & Member Management
-- [ ] Phase 2 — Shared Music Library
-- [ ] Phase 3 — Setlist Manager
-- [ ] Phase 4 — Events & Announcements
-- [ ] Phase 5 — Activity Monitoring & Audit Logs
-- [ ] Final — Security Testing & Deployment
-
----
-
-## 🛠️ Run Locally
-
-```bash
-git clone YOUR_REPOSITORY_URL
-cd gagan-hq
-npm install
-npm run dev
+index.html      page shell
+style.css       styles
+js/db.js        IndexedDB module (stores, CRUD, validation, backup helpers)
+js/app.js       profiles, screens and routing
+LICENSE         MIT
 ```
-
-Configure your environment variables using `.env.example` and set up the required Supabase project before running the application.
-
-### Environment Variables
-
-```env
-VITE_SUPABASE_URL=YOUR_SUPABASE_PROJECT_URL
-VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY
-```
-
-Never expose service-role keys or privileged secrets in frontend code.
-
----
-
-## 🛡️ Security Testing Checklist
-
-- [ ] Authentication bypass testing
-- [ ] Row Level Security verification
-- [ ] Unauthorized API access testing
-- [ ] IDOR testing
-- [ ] Privilege escalation testing
-- [ ] XSS and SQL injection testing
-- [ ] Storage access testing
-- [ ] Session security testing
-- [ ] Backup and recovery verification
-
-Security features must be tested before being marked operational.
-
----
-
-<div align="center">
-
-<img src="https://readme-typing-svg.demolab.com?font=Orbitron&weight=700&size=20&duration=3000&pause=1000&color=DC143C&center=true&vCenter=true&width=600&lines=LESS+CONFUSION.;BETTER+COORDINATION.;MORE+MUSIC." alt="Animated GAGAN slogan" />
-
-### GAGAN HQ
-
-**BUILT FOR THE BAND. DESIGNED AROUND THE MUSIC.**
-
-❤️
-
-</div>

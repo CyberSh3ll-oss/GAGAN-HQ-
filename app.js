@@ -1,0 +1,269 @@
+import * as db from './db.js';
+
+const $ = s => document.querySelector(s), app = $('#app'), view = h => ($('#view').innerHTML = h);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const BRAND = '<div class="brand">GAGAN<span>HQ</span></div>';
+const MIME = ['image/png', 'image/jpeg', 'image/webp'];
+const NOTE = 'Profiles, PINs and the Controller flag are a local convenience, not security. Anyone who can open this browser can read or change its data.';
+const S = sessionStorage;
+let me, roles = [], links = [];
+
+const msg = (t, ok) => { const m = $('#msg'); if (m) { m.textContent = t; m.className = 'msg ' + (ok ? 'ok' : 'err'); } };
+const fail = e => { console.error(e); msg(e.message || String(e)); };
+const avatar = (p, s) => p.avatar ? `<img class="av s${s}" src="${esc(p.avatar)}" alt="">`
+  : `<div class="av s${s}">${esc((p.displayName || '?')[0].toUpperCase())}</div>`;
+const roleIds = id => links.filter(l => l.profileId === id).map(l => l.roleId);
+const rolesOf = id => roleIds(id).map(r => roles.find(x => x.id === r)?.name).filter(Boolean);
+async function refresh() {
+  [roles, links] = await Promise.all([db.all('roles'), db.all('member_roles')]);
+  roles.sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
+}
+
+// ---- PIN hashing (PBKDF2 via Web Crypto). Local convenience only. ----
+const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b)));
+const newSalt = () => b64(crypto.getRandomValues(new Uint8Array(16)));
+async function hashPin(pin, salt) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', iterations: 150000,
+    salt: Uint8Array.from(atob(salt), c => c.charCodeAt(0)) }, key, 256);
+  return b64(bits);
+}
+
+function card(title, inner, onSubmit) {
+  app.innerHTML = `<div class="center"><form class="card auth" id="f">${BRAND}<h2>${title}</h2>${inner}<p class="msg" id="msg"></p></form></div>`;
+  $('#f').onsubmit = e => { e.preventDefault(); onSubmit(Object.fromEntries(new FormData(e.target)), e.target); };
+}
+
+// ---- Start-up and profile selection ----
+async function boot() {
+  try {
+    await refresh();
+    const ps = await db.all('profiles');
+    me = ps.find(p => p.id === S.getItem('gh_me'));
+    if (me) return route();
+    ps.length ? viewPicker(ps) : viewCreate();
+  } catch (e) {
+    app.innerHTML = `<div class="center"><div class="card auth">${BRAND}<h2>Local storage unavailable</h2><p class="muted">${esc(e.message)}</p><p class="muted small">GAGAN HQ needs IndexedDB. Private windows and some strict browser settings block it.</p></div></div>`;
+  }
+}
+function enter(p) { me = p; S.setItem('gh_me', p.id); history.replaceState(null, '', location.pathname); route(); }
+
+function viewPicker(ps) {
+  app.innerHTML = `<div class="center"><div class="card auth">${BRAND}<h2>Choose your profile</h2><div class="list">${ps.map(p =>
+    `<button class="member pick" data-id="${p.id}">${avatar(p, 36)}<div><b>${esc(p.displayName)}</b><small>${esc(rolesOf(p.id).join(', ') || 'No roles')}${p.pinHash ? ' · PIN locked' : ''}</small></div></button>`).join('')}</div>
+    <button class="btn ghost" id="new">New profile</button><p class="muted small">${NOTE}</p></div></div>`;
+  app.querySelectorAll('.pick').forEach(b => b.onclick = () => {
+    const p = ps.find(x => x.id === b.dataset.id);
+    p.pinHash ? viewPin(p, ps) : enter(p);
+  });
+  $('#new').onclick = viewCreate;
+}
+
+function viewPin(p, ps) {
+  card('Enter PIN', `<p class="muted">${esc(p.displayName)}</p>
+    <input name="pin" type="password" inputmode="numeric" pattern="\\d{4,8}" placeholder="PIN" required autofocus>
+    <button class="btn">Unlock</button><div class="row"><a id="back">Back</a></div>`, async f => {
+    (await hashPin(f.pin, p.pinSalt)) === p.pinHash ? enter(p) : msg('Wrong PIN.');
+  });
+  $('#back').onclick = () => viewPicker(ps);
+}
+
+// ---- Profile form (shared by create and edit) ----
+const fields = (p = {}, ids = []) => `
+  <label>Display name<input name="displayName" value="${esc(p.displayName)}" maxlength="80" required></label>
+  <label>Bio<textarea name="bio" rows="2" maxlength="500">${esc(p.bio)}</textarea></label>
+  <label>Picture (PNG/JPG/WebP, max 2 MB)<input type="file" name="pic" accept="${MIME}"></label>
+  <h4>Band roles</h4><div class="checks">${roles.map(r =>
+    `<label><input type="checkbox" name="role" value="${r.id}" ${ids.includes(r.id) ? 'checked' : ''}>${esc(r.name)}</label>`).join('')}</div>
+  <label>${p.pinHash ? 'New PIN (leave blank to keep the current one)' : 'Optional PIN (4–8 digits)'}
+    <input name="pin" type="password" inputmode="numeric" pattern="\\d{4,8}" autocomplete="off"></label>
+  ${p.pinHash ? '<div class="checks"><label><input type="checkbox" name="nopin">Remove PIN lock</label></div>' : ''}`;
+
+async function saveProfile(p, form) {
+  const fd = new FormData(form), file = fd.get('pic'), pin = (fd.get('pin') || '').trim();
+  const rec = { ...p, displayName: fd.get('displayName').trim(), bio: fd.get('bio') };
+  if (file && file.size) {
+    if (!MIME.includes(file.type) || file.size > 2097152) throw new Error('Picture must be PNG, JPG or WebP under 2 MB.');
+    rec.avatar = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(file); });
+  }
+  if (pin) {
+    if (!/^\d{4,8}$/.test(pin)) throw new Error('PIN must be 4–8 digits.');
+    rec.pinSalt = newSalt(); rec.pinHash = await hashPin(pin, rec.pinSalt);
+  } else if (fd.get('nopin')) { delete rec.pinHash; delete rec.pinSalt; }
+  if (!p.id) { rec.isController = (await db.all('profiles')).length === 0; rec.status = 'active'; }
+  const saved = await db.put('profiles', rec);
+  await db.setRoles(saved.id, fd.getAll('role'));
+  await db.log(saved.displayName, p.id ? 'updated their profile' : 'created a profile');
+  await refresh();
+  return saved;
+}
+
+async function viewCreate() {
+  await refresh();
+  const first = !(await db.all('profiles')).length;
+  card(first ? 'Create the Controller profile' : 'New profile', fields() + `<button class="btn">Create profile</button>${first ? '' : '<a id="back">Back</a>'}
+    <p class="muted small">${first ? 'The first profile on this device becomes the Controller. ' : ''}${NOTE}</p>`,
+    async (_, form) => { try { enter(await saveProfile({}, form)); } catch (e) { fail(e); } });
+  $('#back')?.addEventListener('click', boot);
+}
+
+// ---- Shell and routing ----
+function route() {
+  const page = location.hash.slice(1);
+  const pages = { songs: viewSongs, profile: viewProfile, backup: viewBackup, admin: me.isController ? viewAdmin : viewDash };
+  shell(page);
+  Promise.resolve((pages[page] || viewDash)()).catch(e => { console.error(e); view(`<p class="msg err">${esc(e.message)}</p>`); });
+}
+addEventListener('hashchange', () => me && route());
+
+function shell(page) {
+  const nav = [['dashboard', 'Dashboard'], ['songs', 'Songs'], ['profile', 'Profile'], ['backup', 'Backup'], ...(me.isController ? [['admin', 'Hub']] : [])];
+  app.innerHTML = `<div class="layout"><aside class="side">${BRAND}<nav>${nav.map(([k, l]) =>
+    `<a href="#${k}" class="${k === (page || 'dashboard') ? 'on' : ''}">${l}</a>`).join('')}<button class="link" id="out">Switch</button></nav></aside><main id="view"></main></div>`;
+  $('#out').onclick = () => { S.removeItem('gh_me'); me = null; boot(); };
+}
+
+// ---- Dashboard ----
+async function viewDash() {
+  const [songs, ps, logs, last] = await Promise.all([db.all('songs'), db.all('profiles'), db.all('activity_logs'), db.getSetting('lastBackup')]);
+  const days = last ? Math.floor((Date.now() - last) / 864e5) : null;
+  const recent = logs.sort((a, b) => b.createdAt - a.createdAt).slice(0, 8);
+  view(`<header class="card hero">${avatar(me, 64)}<div><h1>${esc(me.displayName)}</h1><div class="chips">${
+    rolesOf(me.id).map(r => `<span class="chip">${esc(r)}</span>`).join('') || '<span class="muted">No roles assigned</span>'}${me.isController ? '<span class="badge ctrl">controller</span>' : ''}</div></div></header>
+  ${days === null || days >= 14 ? `<div class="card warn"><b>Back up your data.</b> ${days === null ? 'You have not made a backup yet.' : `Your last backup was ${days} days ago.`} Data lives only in this browser. <a href="#backup">Back up now</a></div>` : ''}
+  <div class="stats">${[['Songs', songs.length], ['Profiles on this device', ps.length]].map(([l, n]) => `<div class="card stat"><b>${n}</b><span>${l}</span></div>`).join('')}</div>
+  <section class="card"><h3>Recent activity</h3>${recent.length ? `<ul class="feed">${recent.map(l =>
+    `<li><b>${esc(l.actor)}</b> ${esc(l.text)} <small class="muted">${new Date(l.createdAt).toLocaleDateString()}</small></li>`).join('')}</ul>` : '<p class="muted">Nothing yet. Add a song to get started.</p>'}</section>
+  <section class="card"><h3>How storage works</h3><p class="muted">Everything is stored in this browser on this device. Nothing syncs between members: each member keeps their own copy. Use Backup to export your data. ${NOTE}</p></section>`);
+}
+
+// ---- Profile ----
+function viewProfile() {
+  view(`<h1>My profile</h1><form class="card form" id="pf">${avatar(me, 80)}${fields(me, roleIds(me.id))}
+  <button class="btn">Save changes</button><p class="msg" id="msg"></p><p class="muted small">${NOTE}</p></form>`);
+  $('#pf').onsubmit = async e => {
+    e.preventDefault();
+    try { me = await saveProfile(me, e.target); route(); } catch (x) { fail(x); }
+  };
+}
+
+// ---- Songs ----
+const songForm = (s = {}) => `<form class="edit" data-id="${s.id || ''}">
+  <label>Title<input name="title" value="${esc(s.title)}" maxlength="120" required></label>
+  <div class="inline"><label>Original key<input name="originalKey" value="${esc(s.originalKey)}" maxlength="10"></label>
+  <label>Performance key<input name="performanceKey" value="${esc(s.performanceKey)}" maxlength="10"></label>
+  <label>BPM<input name="bpm" type="number" min="20" max="400" value="${esc(s.bpm)}"></label></div>
+  <label>Chords<textarea name="chords" rows="4">${esc(s.chords)}</textarea></label>
+  <label>Lyrics<textarea name="lyrics" rows="6">${esc(s.lyrics)}</textarea></label>
+  <label>Notes<textarea name="notes" rows="2">${esc(s.notes)}</textarea></label>
+  <div class="row"><button class="btn">${s.id ? 'Save song' : 'Add song'}</button>${s.id ? '<button type="button" class="btn danger" data-del="1">Delete</button>' : ''}</div></form>`;
+
+async function viewSongs() {
+  const songs = (await db.all('songs')).sort((a, b) => a.title.localeCompare(b.title));
+  const keys = [...new Set(songs.map(s => s.performanceKey).filter(Boolean))].sort();
+  view(`<h1>Songs</h1><div class="inline"><input id="q" placeholder="Search title, chords or lyrics"><select id="k"><option value="">All keys</option>${keys.map(k => `<option>${esc(k)}</option>`).join('')}</select></div>
+  <details class="member"><summary><b>+ Add a song</b></summary>${songForm()}</details>
+  <div class="list">${songs.map(s => `<details class="member song" data-k="${esc(s.performanceKey)}" data-t="${esc([s.title, s.originalKey, s.performanceKey, s.chords, s.lyrics, s.notes].join(' ').toLowerCase())}">
+    <summary><div><b>${esc(s.title)}</b><small>${esc([s.performanceKey && 'Key ' + s.performanceKey, s.bpm && s.bpm + ' BPM'].filter(Boolean).join(' · ') || 'No key or tempo yet')}</small></div></summary>${songForm(s)}</details>`).join('')
+    || '<p class="muted">No songs yet. Add your first song above.</p>'}</div>`);
+  const filter = () => { const t = $('#q').value.toLowerCase(), k = $('#k').value;
+    document.querySelectorAll('.song').forEach(d => d.hidden = !(d.dataset.t.includes(t) && (!k || d.dataset.k === k))); };
+  $('#q').oninput = $('#k').onchange = filter;
+  $('#view').onsubmit = async e => {
+    e.preventDefault();
+    const f = e.target, id = f.dataset.id, v = Object.fromEntries(new FormData(f));
+    try {
+      const s = await db.put('songs', { ...(songs.find(x => x.id === id) || {}), ...v, title: v.title.trim(), bpm: v.bpm ? +v.bpm : null });
+      await db.log(me.displayName, `${id ? 'updated' : 'added'} the song "${s.title}"`);
+      viewSongs();
+    } catch (x) { alert(x.message); }
+  };
+  $('#view').onclick = async e => {
+    if (!e.target.closest('[data-del]')) return;
+    const s = songs.find(x => x.id === e.target.closest('form').dataset.id);
+    if (!confirm(`Delete "${s.title}"? This cannot be undone.`)) return;
+    await db.del('songs', s.id); await db.log(me.displayName, `deleted the song "${s.title}"`); viewSongs();
+  };
+}
+
+// ---- Controller Hub (local administration; not a security boundary) ----
+async function viewAdmin() {
+  await refresh();
+  const ps = (await db.all('profiles')).sort((a, b) => a.createdAt - b.createdAt);
+  const row = p => { const ids = roleIds(p.id), self = p.id === me.id; return `
+  <details class="member" data-id="${p.id}"><summary>${avatar(p, 36)}<div><b>${esc(p.displayName)}</b><small>${esc(rolesOf(p.id).join(', ') || 'No roles')}</small></div>
+  ${p.pinHash ? '<span class="badge">PIN</span>' : ''}${p.isController ? '<span class="badge ctrl">controller</span>' : ''}</summary>
+  <div class="edit"><h4>Roles</h4><div class="checks">${roles.map(r => `<label><input type="checkbox" name="role" value="${r.id}" ${ids.includes(r.id) ? 'checked' : ''}>${esc(r.name)}</label>`).join('')}</div>
+  ${self ? '' : `<div class="checks"><label><input type="checkbox" name="ctrl" ${p.isController ? 'checked' : ''}>Controller</label></div>`}
+  <div class="row"><button class="btn" data-a="save">Save</button>${self ? '' : '<button class="btn danger" data-a="remove">Remove profile</button>'}</div></div></details>`; };
+  view(`<h1>Controller Hub</h1>
+  <div class="stats">${[['Profiles', ps.length], ['Roles', roles.length]].map(([l, n]) => `<div class="card stat"><b>${n}</b><span>${l}</span></div>`).join('')}</div>
+  <p class="muted small">${NOTE}</p>
+  <section class="card"><h3>Profiles on this device</h3><div class="list">${ps.map(row).join('')}</div></section>
+  <section class="card"><h3>Roles</h3><form id="rf" class="inline"><input name="name" placeholder="New custom role" maxlength="40" required>
+  <select name="category"><option value="custom">Custom</option><option value="musical">Musical</option><option value="technical">Technical</option></select>
+  <button class="btn">Add role</button></form><p class="msg" id="msg"></p><div class="chips">${roles.map(r =>
+    `<span class="chip">${esc(r.name)}<button class="x" data-delrole="${r.id}" title="Delete role">×</button></span>`).join('')}</div></section>`);
+
+  $('#rf').onsubmit = async e => {
+    e.preventDefault();
+    const name = new FormData(e.target).get('name').trim(), category = new FormData(e.target).get('category');
+    try {
+      if (roles.some(r => r.name.toLowerCase() === name.toLowerCase())) throw new Error('That role already exists.');
+      await db.put('roles', { name, category }); viewAdmin();
+    } catch (x) { fail(x); }
+  };
+  $('#view').onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const d = b.closest('.member'), id = d?.dataset.id;
+    try {
+      if (b.dataset.delrole) {
+        if (!confirm('Delete this role from every profile?')) return;
+        await db.deleteRole(b.dataset.delrole);
+      } else if (b.dataset.a === 'remove') {
+        if (!confirm('Remove this profile and its private notes? This cannot be undone.')) return;
+        await db.removeProfile(id);
+      } else if (b.dataset.a === 'save') {
+        const c = d.querySelector('[name=ctrl]');
+        if (c) await db.put('profiles', { ...ps.find(x => x.id === id), isController: c.checked });
+        await db.setRoles(id, [...d.querySelectorAll('[name=role]:checked')].map(i => i.value));
+      } else return;
+    } catch (x) { return alert(x.message); }
+    viewAdmin();
+  };
+}
+
+// ---- Backup and restore ----
+async function download(tag = 'backup') {
+  const data = { app: 'gagan-hq', version: 1, exportedAt: new Date().toISOString(), stores: await db.dump() };
+  const a = Object.assign(document.createElement('a'), {
+    href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' })),
+    download: `gagan-hq-${tag}-${new Date().toISOString().slice(0, 10)}.json` });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
+  if (tag === 'backup') await db.setSetting('lastBackup', Date.now());
+}
+
+async function viewBackup() {
+  const last = await db.getSetting('lastBackup');
+  view(`<h1>Backup and restore</h1>
+  <section class="card form"><h3>Export</h3><p class="muted">Last backup: ${last ? new Date(last).toLocaleString() : 'never'}. The file contains every profile, song and setting on this device. PINs are stored only as salted hashes, never as plain text.</p>
+  <button class="btn" id="exp">Download backup (JSON)</button></section>
+  <section class="card form"><h3>Restore</h3><p class="muted">Restoring replaces everything on this device. A safety backup of your current data downloads first, and you confirm before anything changes.</p>
+  <input type="file" id="imp" accept="application/json,.json"><p class="msg" id="msg"></p></section>
+  <section class="card"><h3>Why backups matter</h3><p class="muted">There is no cloud copy. Clearing site data or switching browsers removes your data unless you have a backup file. Keep copies somewhere safe. ${NOTE}</p></section>`);
+  $('#exp').onclick = () => download().then(viewBackup).catch(fail);
+  $('#imp').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const stores = db.validateBackup(JSON.parse(await f.text()));
+      const n = Object.entries(stores).filter(([, a]) => a.length).map(([k, a]) => `${a.length} ${k.replace('_', ' ')}`).join(', ') || 'no records';
+      if (!confirm(`Replace ALL data on this device with this backup?\n\nIt contains: ${n}.\nA safety backup of your current data will download first.`)) { e.target.value = ''; return; }
+      await download('safety-before-restore');
+      await db.replaceAll(stores);
+      S.removeItem('gh_me'); me = null; boot();
+    } catch (x) { fail(x); e.target.value = ''; }
+  };
+}
+
+navigator.storage?.persist?.();
+boot();
