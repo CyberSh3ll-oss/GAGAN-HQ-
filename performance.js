@@ -23,48 +23,10 @@ export function classifyRole(roleName) {
   return 'general';
 }
 
-const isFullscreen = () => Boolean(
-  document.fullscreenElement ||
-  document.webkitFullscreenElement ||
-  document.body.classList.contains('pseudo-fullscreen')
-);
-
-async function toggleFullscreen(onFallbackHint) {
-  const el = document.documentElement;
-  if (document.fullscreenElement || document.webkitFullscreenElement) {
-    try {
-      if (document.exitFullscreen) await document.exitFullscreen();
-      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
-    } catch (_) {}
-    document.body.classList.remove('pseudo-fullscreen');
-    return;
-  }
-
-  if (document.body.classList.contains('pseudo-fullscreen')) {
-    document.body.classList.remove('pseudo-fullscreen');
-    return;
-  }
-
-  try {
-    if (el.requestFullscreen) {
-      await el.requestFullscreen();
-      return;
-    }
-    if (el.webkitRequestFullscreen) {
-      el.webkitRequestFullscreen();
-      return;
-    }
-  } catch (_) {}
-
-  // Fallback for iOS Safari / browsers that restrict Fullscreen API
-  document.body.classList.add('pseudo-fullscreen');
-  window.scrollTo(0, 1);
-  onFallbackHint?.();
-}
-
 let activeCleanup = null;
 
 export function destroyPerformance() {
+  document.body.classList.remove('strict-fs');
   if (activeCleanup) {
     activeCleanup();
     activeCleanup = null;
@@ -91,11 +53,12 @@ export function renderPerformance({ app, me, userRoles, songs, initialSongId, on
     accPref: 'auto',
     fontScale: Number.isFinite(savedFont) ? Math.min(1.5, Math.max(0.85, savedFont)) : 1,
     rotateDismissed: false,
-    fsHintShown: false,
+    strictFullscreen: false,
     pulseOn: false
   };
 
   let pulseTimer = null;
+  let nativeFsEntered = false;
 
   const stopPulse = () => {
     if (pulseTimer) {
@@ -121,6 +84,38 @@ export function renderPerformance({ app, me, userRoles, songs, initialSongId, on
     pulseTimer = setInterval(trigger, Math.round(60000 / tempo));
   };
 
+  const enterStrictFullscreen = () => {
+    state.strictFullscreen = true;
+    document.body.classList.add('strict-fs');
+    const el = document.documentElement;
+    try {
+      let req = null;
+      if (el.requestFullscreen) {
+        req = el.requestFullscreen({ navigationUI: 'hide' });
+      } else if (el.webkitRequestFullscreen) {
+        req = el.webkitRequestFullscreen();
+      }
+      if (req && typeof req.then === 'function') {
+        req.then(() => { nativeFsEntered = true; }).catch(() => {});
+      }
+    } catch (_) {}
+    render();
+  };
+
+  const exitStrictFullscreen = () => {
+    state.strictFullscreen = false;
+    nativeFsEntered = false;
+    document.body.classList.remove('strict-fs');
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch?.(() => {});
+      } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
+      }
+    } catch (_) {}
+    render();
+  };
+
   const isPortraitNarrow = () =>
     window.matchMedia('(orientation: portrait) and (max-width: 900px)').matches;
 
@@ -143,8 +138,8 @@ export function renderPerformance({ app, me, userRoles, songs, initialSongId, on
     const chordsHtml = renderHighlightedText(displayChords, { mode: 'chords', esc });
     const lyricsHtml = renderHighlightedText(displayLyrics, { mode: 'lyrics', esc });
 
-    const showRotateHint = !state.rotateDismissed && LANDSCAPE_ROLES.has(roleType) && isPortraitNarrow();
-    const fsActive = isFullscreen();
+    const strict = state.strictFullscreen;
+    const showRotateHint = !strict && !state.rotateDismissed && LANDSCAPE_ROLES.has(roleType) && isPortraitNarrow();
 
     const roleSwitcher = userRoles.length > 1
       ? `<div class="perf-roles" role="tablist" aria-label="Switch instrument view">
@@ -184,39 +179,37 @@ export function renderPerformance({ app, me, userRoles, songs, initialSongId, on
     }
 
     app.innerHTML = `
-      <div class="perf-shell perf-${roleType}" style="--perf-scale:${state.fontScale}">
-        <header class="perf-bar">
-          <div class="perf-bar-top">
-            <div class="brand perf-brand">GAGAN<span>HQ</span></div>
-            <div class="perf-top-actions">
-              <button type="button" class="btn ${fsActive ? 'fs-on' : 'ghost'} small-btn" id="fs-toggle" aria-pressed="${fsActive}" title="Toggle full screen">
-                ${fsActive ? '✕ Exit Full' : '⛶ Full Screen'}
-              </button>
-              <div class="mode-toggle" role="group" aria-label="App mode">
-                <button type="button" class="mode-btn" id="to-mgmt">Manage</button>
-                <button type="button" class="mode-btn on" aria-current="true">Perform</button>
-              </div>
-              <button type="button" class="btn ghost small-btn" id="perf-switch-user">Switch</button>
-            </div>
-          </div>
-
-          <div class="perf-bar-controls">
-            ${songNav}
-            <div class="perf-right-group">
-              ${roleSwitcher}
-              <div class="font-controls" role="group" aria-label="Text size">
-                <button type="button" class="btn ghost icon-btn" id="font-down" title="Decrease text size" aria-label="Decrease text size">A-</button>
-                <button type="button" class="btn ghost icon-btn" id="font-up" title="Increase text size" aria-label="Increase text size">A+</button>
+      <div class="perf-shell perf-${roleType} ${strict ? 'is-strict-fs' : ''}" style="--perf-scale:${state.fontScale}">
+        ${strict ? `
+          <button type="button" class="btn strict-exit-btn" id="fs-exit" aria-label="Exit full screen">✕ Exit Full</button>
+        ` : `
+          <header class="perf-bar">
+            <div class="perf-bar-top">
+              <div class="brand perf-brand">GAGAN<span>HQ</span></div>
+              <div class="perf-top-actions">
+                <button type="button" class="btn ghost small-btn" id="fs-toggle" aria-pressed="false" title="Enter strict full screen">
+                  ⛶ Full Screen
+                </button>
+                <div class="mode-toggle" role="group" aria-label="App mode">
+                  <button type="button" class="mode-btn" id="to-mgmt">Manage</button>
+                  <button type="button" class="mode-btn on" aria-current="true">Perform</button>
+                </div>
+                <button type="button" class="btn ghost small-btn" id="perf-switch-user">Switch</button>
               </div>
             </div>
-          </div>
-        </header>
 
-        ${state.fsHintShown ? `
-          <div class="rotate-banner" role="status">
-            <span><b>Full Screen Tip:</b> On iPhone/iPad Safari, tap Share → <b>Add to Home Screen</b> to hide browser bars completely.</span>
-            <button type="button" class="x" id="dismiss-fs-hint" aria-label="Dismiss tip">×</button>
-          </div>` : ''}
+            <div class="perf-bar-controls">
+              ${songNav}
+              <div class="perf-right-group">
+                ${roleSwitcher}
+                <div class="font-controls" role="group" aria-label="Text size">
+                  <button type="button" class="btn ghost icon-btn" id="font-down" title="Decrease text size" aria-label="Decrease text size">A-</button>
+                  <button type="button" class="btn ghost icon-btn" id="font-up" title="Increase text size" aria-label="Increase text size">A+</button>
+                </div>
+              </div>
+            </div>
+          </header>
+        `}
 
         ${showRotateHint ? `
           <div class="rotate-banner" role="status">
@@ -246,17 +239,8 @@ export function renderPerformance({ app, me, userRoles, songs, initialSongId, on
       onSwitchProfile();
     });
 
-    app.querySelector('#fs-toggle')?.addEventListener('click', async () => {
-      await toggleFullscreen(() => {
-        state.fsHintShown = true;
-      });
-      render();
-    });
-
-    app.querySelector('#dismiss-fs-hint')?.addEventListener('click', () => {
-      state.fsHintShown = false;
-      render();
-    });
+    app.querySelector('#fs-toggle')?.addEventListener('click', enterStrictFullscreen);
+    app.querySelector('#fs-exit')?.addEventListener('click', exitStrictFullscreen);
 
     app.querySelector('#song-pick')?.addEventListener('change', e => {
       state.songId = e.target.value;
@@ -336,7 +320,25 @@ export function renderPerformance({ app, me, userRoles, songs, initialSongId, on
   }
 
   const onOrientationChange = () => render();
-  const onFsChange = () => render();
+  const onFsChange = () => {
+    const active = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+    if (active) {
+      nativeFsEntered = true;
+      if (!state.strictFullscreen) {
+        state.strictFullscreen = true;
+        document.body.classList.add('strict-fs');
+        render();
+      }
+    } else if (nativeFsEntered) {
+      nativeFsEntered = false;
+      if (state.strictFullscreen) {
+        state.strictFullscreen = false;
+        document.body.classList.remove('strict-fs');
+        render();
+      }
+    }
+  };
+
   window.addEventListener('orientationchange', onOrientationChange);
   document.addEventListener('fullscreenchange', onFsChange);
   document.addEventListener('webkitfullscreenchange', onFsChange);
@@ -345,6 +347,11 @@ export function renderPerformance({ app, me, userRoles, songs, initialSongId, on
 
   activeCleanup = () => {
     stopPulse();
+    document.body.classList.remove('strict-fs');
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch?.(() => {});
+      else if (document.webkitFullscreenElement && document.webkitExitFullscreen) document.webkitExitFullscreen();
+    } catch (_) {}
     window.removeEventListener('orientationchange', onOrientationChange);
     document.removeEventListener('fullscreenchange', onFsChange);
     document.removeEventListener('webkitfullscreenchange', onFsChange);
