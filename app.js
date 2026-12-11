@@ -23,6 +23,25 @@ async function refresh() {
   roles.sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
 }
 
+async function deleteProfileById(profile, actorName = profile.displayName) {
+  await db.removeProfile(profile.id);
+  for (const prefix of ['gh_mode_', 'gh_role_', 'gh_song_', 'gh_font_']) {
+    localStorage.removeItem(prefix + profile.id);
+  }
+  const remaining = (await db.all('profiles')).sort((a, b) => a.createdAt - b.createdAt);
+  if (remaining.length && !remaining.some(p => p.isController)) {
+    await db.put('profiles', { ...remaining[0], isController: true });
+  }
+  await db.log(actorName, `deleted the profile "${profile.displayName}"`);
+  await refresh();
+  if (me && me.id === profile.id) {
+    S.removeItem('gh_me');
+    me = null;
+    return true;
+  }
+  return false;
+}
+
 // ---- PIN hashing (PBKDF2 via Web Crypto). Local convenience only. ----
 const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b)));
 const newSalt = () => b64(crypto.getRandomValues(new Uint8Array(16)));
@@ -93,11 +112,25 @@ async function openPerformance(initialSongId = null) {
 function viewPicker(ps) {
   destroyPerformance();
   app.innerHTML = `<div class="center"><div class="card auth">${BRAND}<h2>Choose your profile</h2><div class="list">${ps.map(p =>
-    `<button class="member pick" data-id="${p.id}">${avatar(p, 36)}<div><b>${esc(p.displayName)}</b><small>${esc(rolesOf(p.id).join(', ') || 'No roles')}${p.pinHash ? ' · PIN locked' : ''}</small></div></button>`).join('')}</div>
+    `<div class="member pick-row">
+      <button type="button" class="pick" data-id="${p.id}">${avatar(p, 36)}<div><b>${esc(p.displayName)}</b><small>${esc(rolesOf(p.id).join(', ') || 'No roles')}${p.pinHash ? ' · PIN locked' : ''}</small></div></button>
+      <button type="button" class="pick-del" data-del-profile="${p.id}" title="Delete ${esc(p.displayName)}" aria-label="Delete ${esc(p.displayName)}">×</button>
+    </div>`).join('')}</div>
     <button class="btn ghost" id="new">New profile</button><p class="muted small">${NOTE}</p></div></div>`;
   app.querySelectorAll('.pick').forEach(b => b.onclick = () => {
     const p = ps.find(x => x.id === b.dataset.id);
     p.pinHash ? viewPin(p, ps) : enter(p);
+  });
+  app.querySelectorAll('[data-del-profile]').forEach(b => b.onclick = async () => {
+    const p = ps.find(x => x.id === b.dataset.delProfile);
+    if (!p) return;
+    if (!confirm(`Delete profile "${p.displayName}"?\n\nThis removes the profile, its role assignments, and its local settings from this device. Songs will NOT be deleted.`)) return;
+    try {
+      await deleteProfileById(p, p.displayName);
+      boot();
+    } catch (e) {
+      alert(e.message || String(e));
+    }
   });
   $('#new').onclick = viewCreate;
 }
@@ -227,10 +260,23 @@ async function viewDash() {
 // ---- Profile ----
 function viewProfile() {
   view(`<h1>My profile</h1><form class="card form" id="pf">${avatar(me, 80)}${fields(me, roleIds(me.id))}
-  <button class="btn">Save changes</button><p class="msg" id="msg"></p><p class="muted small">${NOTE}</p></form>`);
+  <div class="row">
+    <button class="btn">Save changes</button>
+    <button type="button" class="btn danger" id="del-self">Delete profile</button>
+  </div>
+  <p class="msg" id="msg"></p><p class="muted small">${NOTE}</p></form>`);
   $('#pf').onsubmit = async e => {
     e.preventDefault();
     try { me = await saveProfile(me, e.target); route(); } catch (x) { fail(x); }
+  };
+  $('#del-self').onclick = async () => {
+    if (!confirm(`Delete your profile "${me.displayName}"?\n\nThis removes your profile and local preferences from this device. Songs will stay in the library.`)) return;
+    try {
+      await deleteProfileById(me, me.displayName);
+      boot();
+    } catch (x) {
+      fail(x);
+    }
   };
 }
 
@@ -613,7 +659,7 @@ async function viewAdmin() {
   ${p.pinHash ? '<span class="badge">PIN</span>' : ''}${p.isController ? '<span class="badge ctrl">controller</span>' : ''}</summary>
   <div class="edit"><h4>Roles</h4><div class="checks">${roles.map(r => `<label><input type="checkbox" name="role" value="${r.id}" ${ids.includes(r.id) ? 'checked' : ''}>${esc(r.name)}</label>`).join('')}</div>
   ${self ? '' : `<div class="checks"><label><input type="checkbox" name="ctrl" ${p.isController ? 'checked' : ''}>Controller</label></div>`}
-  <div class="row"><button class="btn" data-a="save">Save</button>${self ? '' : '<button class="btn danger" data-a="remove">Remove profile</button>'}</div></div></details>`; };
+  <div class="row"><button class="btn" data-a="save">Save</button><button class="btn danger" data-a="remove">Delete profile</button></div></div></details>`; };
   view(`<h1>Controller Hub</h1>
   <div class="stats">${[['Profiles', ps.length], ['Roles', roles.length], ['Songs', songs.length]].map(([l, n]) => `<div class="card stat"><b>${n}</b><span>${l}</span></div>`).join('')}</div>
   <p class="muted small">${NOTE}</p>
@@ -653,8 +699,11 @@ async function viewAdmin() {
         if (!confirm('Delete this role from every profile?')) return;
         await db.deleteRole(b.dataset.delrole);
       } else if (b.dataset.a === 'remove') {
-        if (!confirm('Remove this profile and its private notes? This cannot be undone.')) return;
-        await db.removeProfile(id);
+        const target = ps.find(x => x.id === id);
+        if (!target) return;
+        if (!confirm(`Delete profile "${target.displayName}" and its private notes? Songs will NOT be deleted. This cannot be undone.`)) return;
+        const signedOut = await deleteProfileById(target, me.displayName);
+        if (signedOut) return boot();
       } else if (b.dataset.a === 'save') {
         const c = d.querySelector('[name=ctrl]');
         if (c) await db.put('profiles', { ...ps.find(x => x.id === id), isController: c.checked });
