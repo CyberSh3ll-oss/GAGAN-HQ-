@@ -1,4 +1,5 @@
 import * as db from './db.js';
+import { renderPerformance, destroyPerformance } from './performance.js';
 
 const $ = s => document.querySelector(s), app = $('#app'), view = h => ($('#view').innerHTML = h);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -7,6 +8,9 @@ const MIME = ['image/png', 'image/jpeg', 'image/webp'];
 const NOTE = 'Profiles, PINs and the Controller flag are a local convenience, not security. Anyone who can open this browser can read or change its data.';
 const S = sessionStorage;
 let me, roles = [], links = [];
+
+const getMode = id => localStorage.getItem(`gh_mode_${id}`) === 'performance' ? 'performance' : 'management';
+const setMode = (id, mode) => localStorage.setItem(`gh_mode_${id}`, mode);
 
 const msg = (t, ok) => { const m = $('#msg'); if (m) { m.textContent = t; m.className = 'msg ' + (ok ? 'ok' : 'err'); } };
 const fail = e => { console.error(e); msg(e.message || String(e)); };
@@ -30,25 +34,64 @@ async function hashPin(pin, salt) {
 }
 
 function card(title, inner, onSubmit) {
+  destroyPerformance();
   app.innerHTML = `<div class="center"><form class="card auth" id="f">${BRAND}<h2>${title}</h2>${inner}<p class="msg" id="msg"></p></form></div>`;
   $('#f').onsubmit = e => { e.preventDefault(); onSubmit(Object.fromEntries(new FormData(e.target)), e.target); };
 }
 
 // ---- Start-up and profile selection ----
 async function boot() {
+  destroyPerformance();
   try {
     await refresh();
     const ps = await db.all('profiles');
     me = ps.find(p => p.id === S.getItem('gh_me'));
-    if (me) return route();
+    if (me) return enterMode();
     ps.length ? viewPicker(ps) : viewCreate();
   } catch (e) {
     app.innerHTML = `<div class="center"><div class="card auth">${BRAND}<h2>Local storage unavailable</h2><p class="muted">${esc(e.message)}</p><p class="muted small">GAGAN HQ needs IndexedDB. Private windows and some strict browser settings block it.</p></div></div>`;
   }
 }
-function enter(p) { me = p; S.setItem('gh_me', p.id); history.replaceState(null, '', location.pathname); route(); }
+
+function enterMode(initialSongId = null) {
+  if (getMode(me.id) === 'performance') {
+    openPerformance(initialSongId);
+  } else {
+    route();
+  }
+}
+
+function enter(p) {
+  me = p;
+  S.setItem('gh_me', p.id);
+  history.replaceState(null, '', location.pathname);
+  enterMode();
+}
+
+async function openPerformance(initialSongId = null) {
+  setMode(me.id, 'performance');
+  await refresh();
+  const songs = (await db.all('songs')).sort((a, b) => a.title.localeCompare(b.title));
+  renderPerformance({
+    app,
+    me,
+    userRoles: rolesOf(me.id),
+    songs,
+    initialSongId,
+    onExitPerformance: () => {
+      setMode(me.id, 'management');
+      route();
+    },
+    onSwitchProfile: () => {
+      S.removeItem('gh_me');
+      me = null;
+      boot();
+    }
+  });
+}
 
 function viewPicker(ps) {
+  destroyPerformance();
   app.innerHTML = `<div class="center"><div class="card auth">${BRAND}<h2>Choose your profile</h2><div class="list">${ps.map(p =>
     `<button class="member pick" data-id="${p.id}">${avatar(p, 36)}<div><b>${esc(p.displayName)}</b><small>${esc(rolesOf(p.id).join(', ') || 'No roles')}${p.pinHash ? ' · PIN locked' : ''}</small></div></button>`).join('')}</div>
     <button class="btn ghost" id="new">New profile</button><p class="muted small">${NOTE}</p></div></div>`;
@@ -109,18 +152,29 @@ async function viewCreate() {
 
 // ---- Shell and routing ----
 function route() {
+  destroyPerformance();
   const page = location.hash.slice(1);
   const pages = { songs: viewSongs, profile: viewProfile, backup: viewBackup, admin: me.isController ? viewAdmin : viewDash };
   shell(page);
   Promise.resolve((pages[page] || viewDash)()).catch(e => { console.error(e); view(`<p class="msg err">${esc(e.message)}</p>`); });
 }
-addEventListener('hashchange', () => me && route());
+addEventListener('hashchange', () => me && getMode(me.id) === 'management' && route());
 
 function shell(page) {
   const nav = [['dashboard', 'Dashboard'], ['songs', 'Songs'], ['profile', 'Profile'], ['backup', 'Backup'], ...(me.isController ? [['admin', 'Hub']] : [])];
-  app.innerHTML = `<div class="layout"><aside class="side">${BRAND}<nav>${nav.map(([k, l]) =>
-    `<a href="#${k}" class="${k === (page || 'dashboard') ? 'on' : ''}">${l}</a>`).join('')}<button class="link" id="out">Switch</button></nav></aside><main id="view"></main></div>`;
+  app.innerHTML = `<div class="layout"><aside class="side">${BRAND}
+    <div class="mode-toggle side-mode" role="group" aria-label="App mode">
+      <button type="button" class="mode-btn on" aria-current="true">Manage</button>
+      <button type="button" class="mode-btn" id="to-perf">Perform</button>
+    </div>
+    <nav>${nav.map(([k, l]) =>
+      `<a href="#${k}" class="${k === (page || 'dashboard') ? 'on' : ''}">${l}</a>`).join('')}
+      <button class="link nav-perf" id="nav-perf">Perform</button>
+      <button class="link" id="out">Switch</button>
+    </nav></aside><main id="view"></main></div>`;
   $('#out').onclick = () => { S.removeItem('gh_me'); me = null; boot(); };
+  $('#to-perf').onclick = () => openPerformance();
+  $('#nav-perf').onclick = () => openPerformance();
 }
 
 // ---- Dashboard ----
@@ -128,13 +182,15 @@ async function viewDash() {
   const [songs, ps, logs, last] = await Promise.all([db.all('songs'), db.all('profiles'), db.all('activity_logs'), db.getSetting('lastBackup')]);
   const days = last ? Math.floor((Date.now() - last) / 864e5) : null;
   const recent = logs.sort((a, b) => b.createdAt - a.createdAt).slice(0, 8);
-  view(`<header class="card hero">${avatar(me, 64)}<div><h1>${esc(me.displayName)}</h1><div class="chips">${
-    rolesOf(me.id).map(r => `<span class="chip">${esc(r)}</span>`).join('') || '<span class="muted">No roles assigned</span>'}${me.isController ? '<span class="badge ctrl">controller</span>' : ''}</div></div></header>
+  view(`<header class="card hero">${avatar(me, 64)}<div class="hero-info"><h1>${esc(me.displayName)}</h1><div class="chips">${
+    rolesOf(me.id).map(r => `<span class="chip">${esc(r)}</span>`).join('') || '<span class="muted">No roles assigned</span>'}${me.isController ? '<span class="badge ctrl">controller</span>' : ''}</div></div>
+    <button type="button" class="btn" id="dash-perf">Performance Mode</button></header>
   ${days === null || days >= 14 ? `<div class="card warn"><b>Back up your data.</b> ${days === null ? 'You have not made a backup yet.' : `Your last backup was ${days} days ago.`} Data lives only in this browser. <a href="#backup">Back up now</a></div>` : ''}
   <div class="stats">${[['Songs', songs.length], ['Profiles on this device', ps.length]].map(([l, n]) => `<div class="card stat"><b>${n}</b><span>${l}</span></div>`).join('')}</div>
   <section class="card"><h3>Recent activity</h3>${recent.length ? `<ul class="feed">${recent.map(l =>
     `<li><b>${esc(l.actor)}</b> ${esc(l.text)} <small class="muted">${new Date(l.createdAt).toLocaleDateString()}</small></li>`).join('')}</ul>` : '<p class="muted">Nothing yet. Add a song to get started.</p>'}</section>
   <section class="card"><h3>How storage works</h3><p class="muted">Everything is stored in this browser on this device. Nothing syncs between members: each member keeps their own copy. Use Backup to export your data. ${NOTE}</p></section>`);
+  $('#dash-perf').onclick = () => openPerformance();
 }
 
 // ---- Profile ----
@@ -146,8 +202,6 @@ function viewProfile() {
     try { me = await saveProfile(me, e.target); route(); } catch (x) { fail(x); }
   };
 }
-
-// ---- Songs ----
 
 // ---- Songs ----
 const songForm = (s = {}) => `
@@ -216,6 +270,7 @@ async function viewSongs() {
     <div class="list">
       ${songs.map(s => `
         <details class="member song"
+          data-id="${esc(s.id)}"
           data-k="${esc(s.performanceKey)}"
           data-t="${esc([s.title, s.originalKey, s.performanceKey, s.chords, s.lyrics, s.notes].join(' ').toLowerCase())}">
 
@@ -234,7 +289,10 @@ async function viewSongs() {
           <div class="edit song-view">
             <div class="row">
               <h3>Song information</h3>
-              <button type="button" class="btn" data-edit="1">Edit song</button>
+              <div class="row">
+                <button type="button" class="btn" data-perform="${esc(s.id)}">Perform</button>
+                <button type="button" class="btn ghost" data-edit="1">Edit song</button>
+              </div>
             </div>
 
             <div class="stats">
@@ -288,7 +346,6 @@ async function viewSongs() {
 
   $('#q').oninput = $('#k').onchange = filter;
 
-  // Save new songs and edited songs
   $('#view').onsubmit = async e => {
     if (!e.target.matches('form.edit')) return;
 
@@ -318,11 +375,16 @@ async function viewSongs() {
     }
   };
 
-  // View, edit, cancel and delete actions
   $('#view').onclick = async e => {
+    const perf = e.target.closest('[data-perform]');
     const edit = e.target.closest('[data-edit]');
     const cancel = e.target.closest('[data-cancel]');
     const del = e.target.closest('[data-del]');
+
+    if (perf) {
+      openPerformance(perf.dataset.perform);
+      return;
+    }
 
     if (edit) {
       const d = edit.closest('.song');
@@ -349,7 +411,6 @@ async function viewSongs() {
     }
   };
 }
-
 
 // ---- Controller Hub (local administration; not a security boundary) ----
 async function viewAdmin() {
