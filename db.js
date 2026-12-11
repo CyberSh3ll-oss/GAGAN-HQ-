@@ -75,6 +75,104 @@ const cascade = (name, id, links) => open().then(d => {
 export const removeProfile = id => cascade('profiles', id, [['member_roles', 'profileId'], ['personal_notes', 'profileId']]);
 export const deleteRole = id => cascade('roles', id, [['member_roles', 'roleId']]);
 
+// Selective song pack export: includes ONLY selected songs and ONLY checked fields.
+export function buildSongPack(songs, selectedIds, fields) {
+  const idSet = new Set(selectedIds);
+  const picked = songs.filter(s => idSet.has(s.id));
+  if (!picked.length) throw new Error('Select at least one song to export.');
+  const inc = {
+    meta: Boolean(fields.meta),
+    chords: Boolean(fields.chords),
+    lyrics: Boolean(fields.lyrics),
+    notes: Boolean(fields.notes)
+  };
+  if (!inc.meta && !inc.chords && !inc.lyrics && !inc.notes) {
+    throw new Error('Select at least one data field (Keys/BPM, Chords, Lyrics, or Notes) to export.');
+  }
+  const cleanSongs = picked.map(s => {
+    const item = { id: s.id, title: s.title };
+    if (inc.meta) {
+      item.originalKey = s.originalKey || '';
+      item.performanceKey = s.performanceKey || '';
+      item.bpm = s.bpm ?? null;
+    }
+    if (inc.chords) item.chords = s.chords || '';
+    if (inc.lyrics) item.lyrics = s.lyrics || '';
+    if (inc.notes) item.notes = s.notes || '';
+    return item;
+  });
+  return {
+    app: 'gagan-hq',
+    type: 'song-pack',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    includedFields: inc,
+    songs: cleanSongs
+  };
+}
+
+// Validate either a selective song pack OR a full backup file and extract its songs array.
+export function validateSongImport(d) {
+  if (d?.app !== 'gagan-hq') throw new Error('This is not a GAGAN HQ file.');
+  let list = null;
+  if (d.type === 'song-pack' && Array.isArray(d.songs)) {
+    list = d.songs;
+  } else if (d.stores && Array.isArray(d.stores.songs)) {
+    list = d.stores.songs;
+  } else {
+    throw new Error('This file does not contain any GAGAN HQ songs.');
+  }
+  if (!list.length) throw new Error('This file has 0 songs to import.');
+  if (list.some(s => !s || typeof s.title !== 'string' || !s.title.trim())) {
+    throw new Error('Song file is damaged: one or more songs are missing a title.');
+  }
+  return {
+    songs: list,
+    includedFields: d.includedFields || { meta: true, chords: true, lyrics: true, notes: true }
+  };
+}
+
+// Non-destructive song import: merges imported songs by id (or exact title) without erasing other stores.
+// Only overwrites fields present in the imported song object, preserving untouched local fields.
+export async function importSongsMerge(importedSongs) {
+  const existing = await all('songs');
+  const byId = new Map(existing.map(s => [s.id, s]));
+  const byTitle = new Map(existing.map(s => [s.title.trim().toLowerCase(), s]));
+  const d = await open();
+  const t = d.transaction('songs', 'readwrite');
+  const o = t.objectStore('songs');
+  const now = Date.now();
+  let added = 0, updated = 0;
+
+  for (const raw of importedSongs) {
+    const title = raw.title.trim();
+    const match = (raw.id && byId.get(raw.id)) || byTitle.get(title.toLowerCase());
+    const base = match ? { ...match } : {
+      id: raw.id || crypto.randomUUID(),
+      originalKey: '',
+      performanceKey: '',
+      bpm: null,
+      chords: '',
+      lyrics: '',
+      notes: '',
+      createdAt: now
+    };
+    base.title = title;
+    if ('originalKey' in raw) base.originalKey = String(raw.originalKey ?? '');
+    if ('performanceKey' in raw) base.performanceKey = String(raw.performanceKey ?? '');
+    if ('bpm' in raw) base.bpm = raw.bpm ? Number(raw.bpm) : null;
+    if ('chords' in raw) base.chords = String(raw.chords ?? '');
+    if ('lyrics' in raw) base.lyrics = String(raw.lyrics ?? '');
+    if ('notes' in raw) base.notes = String(raw.notes ?? '');
+    base.updatedAt = now;
+    o.put(base);
+    if (match) updated++; else added++;
+  }
+
+  await done(t);
+  return { added, updated };
+}
+
 // Backup helpers
 export async function dump() {
   const out = {};
