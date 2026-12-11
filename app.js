@@ -162,19 +162,40 @@ addEventListener('hashchange', () => me && getMode(me.id) === 'management' && ro
 
 function shell(page) {
   const nav = [['dashboard', 'Dashboard'], ['songs', 'Songs'], ['profile', 'Profile'], ['backup', 'Backup'], ...(me.isController ? [['admin', 'Hub']] : [])];
-  app.innerHTML = `<div class="layout"><aside class="side">${BRAND}
-    <div class="mode-toggle side-mode" role="group" aria-label="App mode">
-      <button type="button" class="mode-btn on" aria-current="true">Manage</button>
-      <button type="button" class="mode-btn" id="to-perf">Perform</button>
+  app.innerHTML = `<div class="layout"><aside class="side">
+    <div class="side-top">
+      ${BRAND}
+      <div class="side-top-actions">
+        <button type="button" class="btn ghost small-btn mobile-fs-btn" id="mgmt-fs" title="Toggle full screen">⛶ Full</button>
+        <div class="mode-toggle side-mode" role="group" aria-label="App mode">
+          <button type="button" class="mode-btn on" aria-current="true">Manage</button>
+          <button type="button" class="mode-btn" id="to-perf">Perform</button>
+        </div>
+        <button class="link mobile-out" id="out-mobile">Switch</button>
+      </div>
     </div>
     <nav>${nav.map(([k, l]) =>
       `<a href="#${k}" class="${k === (page || 'dashboard') ? 'on' : ''}">${l}</a>`).join('')}
-      <button class="link nav-perf" id="nav-perf">Perform</button>
-      <button class="link" id="out">Switch</button>
+      <button class="link desktop-out" id="out">Switch</button>
     </nav></aside><main id="view"></main></div>`;
-  $('#out').onclick = () => { S.removeItem('gh_me'); me = null; boot(); };
+
+  const switchUser = () => { S.removeItem('gh_me'); me = null; boot(); };
+  $('#out').onclick = switchUser;
+  $('#out-mobile').onclick = switchUser;
   $('#to-perf').onclick = () => openPerformance();
-  $('#nav-perf').onclick = () => openPerformance();
+  $('#mgmt-fs').onclick = async () => {
+    const el = document.documentElement;
+    try {
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        if (document.exitFullscreen) await document.exitFullscreen();
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      } else if (el.requestFullscreen) {
+        await el.requestFullscreen();
+      } else if (el.webkitRequestFullscreen) {
+        el.webkitRequestFullscreen();
+      }
+    } catch (_) {}
+  };
 }
 
 // ---- Dashboard ----
