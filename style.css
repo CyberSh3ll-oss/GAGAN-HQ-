@@ -81,10 +81,6 @@ ol{padding-left:1.2rem;display:flex;flex-direction:column;gap:.4rem}code{color:v
 .mode-btn:hover{color:var(--text)}
 .mode-btn.on{background:var(--accent);color:#fff}
 
-/* ---- Pseudo-Fullscreen Fallback ---- */
-body.pseudo-fullscreen{overflow-x:hidden}
-body.pseudo-fullscreen .perf-shell{height:100dvh}
-
 /* ---- Performance Mode Shell (Viewport-locked with independent scroll boxes) ---- */
 .perf-shell{--perf-scale:1;height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direction:column;background:#070708;color:#f5f5f7}
 .perf-bar{flex:none;z-index:30;display:flex;flex-direction:column;gap:.55rem;padding:.6rem 1rem;padding-top:calc(.6rem + env(safe-area-inset-top));background:rgba(15,15,17,.97);border-bottom:1px solid var(--line);backdrop-filter:blur(8px)}
@@ -93,7 +89,6 @@ body.pseudo-fullscreen .perf-shell{height:100dvh}
 .perf-song-nav select{width:auto;min-width:180px;max-width:300px;min-height:42px;font-weight:600;background:#131316}
 .icon-btn{padding:.4rem .7rem;min-width:40px;min-height:40px;font-weight:700}
 .small-btn{padding:.4rem .7rem;min-height:40px;font-size:.82rem}
-.fs-on{background:#1f1114;border:1px solid var(--accent2);color:#ff8d9c}
 .perf-roles{display:flex;gap:.35rem;flex-wrap:wrap}
 .role-pill{background:#141417;border:1px solid var(--line);color:var(--muted);border-radius:99px;padding:.35rem .8rem;font:inherit;font-size:.8rem;font-weight:600;cursor:pointer;min-height:38px}
 .role-pill:hover{color:var(--text);border-color:var(--accent)}
@@ -139,6 +134,7 @@ main.perf-stage{flex:1;min-height:0;width:100%;max-width:none;padding:.85rem 1.2
   height:100%;
   overflow-y:auto;
   overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
   scrollbar-width:thin;
   scrollbar-color:#32323a transparent;
 }
@@ -309,4 +305,46 @@ main.perf-stage{flex:1;min-height:0;width:100%;max-width:none;padding:.85rem 1.2
   .drum-grid{grid-template-columns:180px 1fr 1fr;grid-template-rows:minmax(0,1fr)}
   .drum-cues-pane{grid-column:auto}
   .bpm-num{font-size:2.6rem}
+}
+
+/* ---- Strict Full Screen Mode (Placed last so it overrides all breakpoints) ---- */
+body.strict-fs{overflow:hidden;position:fixed;inset:0;width:100%;height:100vh;height:100dvh;background:#070708}
+body.strict-fs #app{height:100%}
+.perf-shell.is-strict-fs{height:100%;min-height:0;overflow:hidden}
+.perf-shell.is-strict-fs main.perf-stage{
+  flex:1;
+  min-height:0;
+  height:100%;
+  overflow:hidden;
+  padding:calc(.6rem + env(safe-area-inset-top)) calc(.85rem + env(safe-area-inset-right)) calc(.7rem + env(safe-area-inset-bottom)) calc(.85rem + env(safe-area-inset-left));
+  gap:.55rem;
+}
+.perf-shell.is-strict-fs .perf-meta{padding-right:7.4rem}
+.strict-exit-btn{
+  position:fixed;
+  top:calc(.5rem + env(safe-area-inset-top));
+  right:calc(.6rem + env(safe-area-inset-right));
+  z-index:60;
+  background:rgba(18,18,22,.92);
+  border:1px solid var(--accent2);
+  color:#ff8d9c;
+  padding:.4rem .75rem;
+  min-height:38px;
+  font-size:.8rem;
+  backdrop-filter:blur(8px);
+  box-shadow:0 4px 14px rgba(0,0,0,.6);
+}
+.strict-exit-btn:hover{background:var(--accent);color:#fff}
+
+/* Portrait phone strict fullscreen: keep independent scrollable panes locked inside the viewport */
+@media(max-width:860px) and (orientation:portrait){
+  .perf-shell.is-strict-fs .stage-grid{flex:1;min-height:0;grid-auto-rows:minmax(0,1fr);align-items:stretch}
+  .perf-shell.is-strict-fs .stage-grid > .stage-pane,
+  .perf-shell.is-strict-fs .stage-grid > .vocal-side{height:100%;max-height:none;overflow-y:auto;padding-bottom:2rem}
+  .perf-shell.is-strict-fs .keys-studio-grid{grid-template-rows:auto minmax(0,1fr)}
+  .perf-shell.is-strict-fs .transpose-panel{max-height:38dvh;overflow-y:auto;padding-bottom:.85rem}
+  .perf-shell.is-strict-fs .keys-main{height:100%;min-height:0;overflow:hidden}
+  .perf-shell.is-strict-fs .keys-content{height:100%;overflow-y:auto;padding-bottom:2rem}
+  .perf-shell.is-strict-fs .keys-content > .stage-pane{max-height:none;overflow:visible}
+  .perf-shell.is-strict-fs .drum-grid{grid-template-rows:auto minmax(0,1fr) minmax(0,1fr)}
 }
