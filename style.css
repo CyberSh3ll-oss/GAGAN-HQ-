@@ -10,11 +10,13 @@ h4{font-size:.8rem;margin:.6rem 0 .3rem;color:var(--muted)}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:1.25rem}
 .layout{display:flex;min-height:100vh}
 .side{width:230px;padding:1.5rem 1rem;border-right:1px solid var(--line);position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:1.25rem}
+.side-top{display:flex;flex-direction:column;gap:1rem}
+.side-top-actions{display:flex;flex-direction:column;gap:.5rem}
+.mobile-fs-btn,.mobile-out{display:none}
 .side nav{display:flex;flex-direction:column;gap:.25rem}
 .side nav a,.link{color:var(--muted);padding:.6rem .8rem;border-radius:10px;background:none;border:0;font:inherit;text-align:left;cursor:pointer}
 .side nav a:hover,.link:hover{color:var(--text);background:#1a1a1d}
 .side nav a.on{color:var(--text);background:#1c0f12;box-shadow:inset 2px 0 var(--accent)}
-.nav-perf{display:none}
 main{flex:1;padding:2rem;max-width:1100px;display:flex;flex-direction:column;gap:1.25rem}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:1rem}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:1rem}
@@ -65,24 +67,31 @@ ol{padding-left:1.2rem;display:flex;flex-direction:column;gap:.4rem}code{color:v
 .mode-btn:hover{color:var(--text)}
 .mode-btn.on{background:var(--accent);color:#fff}
 
-/* ---- Performance Mode Shell ---- */
-.perf-shell{--perf-scale:1;min-height:100vh;display:flex;flex-direction:column;background:#070708;color:#f5f5f7}
-.perf-bar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.65rem;padding:.65rem 1.1rem;background:rgba(15,15,17,.96);border-bottom:1px solid var(--line);backdrop-filter:blur(8px)}
-.perf-bar-left,.perf-bar-right,.perf-tools,.perf-song-nav{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+/* ---- Pseudo-Fullscreen Fallback ---- */
+body.pseudo-fullscreen{overflow-x:hidden}
+body.pseudo-fullscreen .perf-shell{min-height:100dvh}
+
+/* ---- Performance Mode Shell (All controls pinned to top) ---- */
+.perf-shell{--perf-scale:1;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;background:#070708;color:#f5f5f7}
+.perf-bar{position:sticky;top:0;z-index:30;display:flex;flex-direction:column;gap:.55rem;padding:.6rem 1rem;padding-top:calc(.6rem + env(safe-area-inset-top));background:rgba(15,15,17,.97);border-bottom:1px solid var(--line);backdrop-filter:blur(8px)}
+.perf-bar-top,.perf-bar-controls{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
+.perf-top-actions,.perf-right-group,.font-controls,.perf-song-nav{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
 .perf-song-nav select{width:auto;min-width:180px;max-width:300px;min-height:42px;font-weight:600;background:#131316}
-.icon-btn{padding:.45rem .75rem;min-width:42px;min-height:42px;font-weight:700}
-.small-btn{padding:.45rem .75rem;min-height:42px;font-size:.82rem}
+.icon-btn{padding:.4rem .7rem;min-width:40px;min-height:40px;font-weight:700}
+.small-btn{padding:.4rem .7rem;min-height:40px;font-size:.82rem}
+.fs-on{background:#1f1114;border:1px solid var(--accent2);color:#ff8d9c}
 .perf-roles{display:flex;gap:.35rem;flex-wrap:wrap}
-.role-pill{background:#141417;border:1px solid var(--line);color:var(--muted);border-radius:99px;padding:.38rem .85rem;font:inherit;font-size:.82rem;font-weight:600;cursor:pointer;min-height:38px}
+.role-pill{background:#141417;border:1px solid var(--line);color:var(--muted);border-radius:99px;padding:.35rem .8rem;font:inherit;font-size:.8rem;font-weight:600;cursor:pointer;min-height:38px}
 .role-pill:hover{color:var(--text);border-color:var(--accent)}
 .role-pill.on{background:var(--chord-bg);border-color:var(--accent2);color:#fff}
 .perf-role-badge{font-size:.75rem;padding:.3rem .75rem}
 
-.rotate-banner{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.65rem 1.1rem;background:#1f1114;border-bottom:1px solid #5a1a22;font-size:.88rem;color:#ffd3d9}
+.rotate-banner{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.6rem 1rem;background:#1f1114;border-bottom:1px solid #5a1a22;font-size:.86rem;color:#ffd3d9}
 .rotate-banner .x{color:#ffd3d9;font-size:1.3rem;padding:.2rem .5rem}
 
-.perf-stage{flex:1;width:100%;max-width:none;padding:1rem 1.25rem 1.5rem;display:flex;flex-direction:column;gap:1rem}
-.perf-empty{max-width:480px;margin:3rem auto;text-align:center;display:flex;flex-direction:column;gap:1rem;align-items:center}
+/* Extra bottom clearance so Netlify's floating badge never covers stage lyrics/notes */
+.perf-stage{flex:1;width:100%;max-width:none;padding:1rem 1.25rem 4.25rem;display:flex;flex-direction:column;gap:1rem}
+.perf-empty{max-width:480px;margin:2rem auto;text-align:center;display:flex;flex-direction:column;gap:1rem;align-items:center}
 
 .perf-meta{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap}
 .perf-title{font-size:clamp(1.35rem,2.4vw,2rem);font-weight:800;color:#fff;letter-spacing:-.01em}
@@ -108,15 +117,15 @@ ol{padding-left:1.2rem;display:flex;flex-direction:column;gap:.4rem}code{color:v
 /* ---- Role-Specific Layouts ---- */
 .stage-grid{display:grid;gap:1rem;align-items:start}
 
-/* Guitarist: landscape-first quick-glance */
+/* Guitarist */
 .guitar-grid{grid-template-columns:minmax(260px,38%) 1fr}
 .guitar-grid.single-col{grid-template-columns:1fr}
 
-/* Keyboardist: studio layout (left lyrics/chords + right transpose panel) */
+/* Keyboardist */
 .keys-studio-grid{grid-template-columns:1fr minmax(260px,310px);align-items:start}
 .keys-main{display:flex;flex-direction:column;gap:1rem;min-width:0}
 .keys-content{display:grid;grid-template-columns:1fr;gap:1rem}
-.transpose-panel{position:sticky;top:4.6rem;display:flex;flex-direction:column;gap:.85rem;background:#141418;border-color:#2e2e35}
+.transpose-panel{position:sticky;top:6.8rem;display:flex;flex-direction:column;gap:.85rem;background:#141418;border-color:#2e2e35}
 .key-readout-grid{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
 .key-box{background:#0b0b0d;border:1px solid var(--line);border-radius:10px;padding:.7rem;text-align:center}
 .key-box span{display:block;font-size:.7rem;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
@@ -134,17 +143,17 @@ ol{padding-left:1.2rem;display:flex;flex-direction:column;gap:.4rem}code{color:v
 .acc-btn.on{background:#23232a;color:#fff}
 .tr-note{line-height:1.4}
 
-/* Vocalist: large easy-to-read lyrics */
+/* Vocalist */
 .vocal-grid{grid-template-columns:1fr minmax(240px,300px)}
 .vocal-lyrics{font-size:calc(1.45rem * var(--perf-scale));line-height:1.85;letter-spacing:.005em}
 .vocal-side{display:flex;flex-direction:column;gap:1rem}
 
-/* Bassist: prominent chords + lyrics */
+/* Bassist */
 .bass-grid{grid-template-columns:minmax(290px,46%) 1fr}
 .bass-chords{font-size:calc(1.45rem * var(--perf-scale));line-height:1.85;font-weight:700;letter-spacing:.02em}
 .bass-chords-pane{border-color:#3a1b21}
 
-/* Drummer: BPM, sections, arrangement cues */
+/* Drummer */
 .drum-grid{grid-template-columns:minmax(220px,280px) 1fr 1fr}
 .drum-bpm-card{display:flex;flex-direction:column;align-items:center;text-align:center;gap:.9rem;background:#141113;border-color:#3f1920}
 .bpm-hero{display:flex;align-items:baseline;justify-content:center;gap:.4rem}
@@ -162,7 +171,7 @@ ol{padding-left:1.2rem;display:flex;flex-direction:column;gap:.4rem}code{color:v
 .drum-notes{font-size:calc(1.18rem * var(--perf-scale));line-height:1.75}
 .drum-ref{margin-top:.85rem;padding-top:.75rem;border-top:1px solid var(--line)}
 
-/* General / Other roles */
+/* General */
 .general-grid{grid-template-columns:minmax(240px,1fr) minmax(280px,1.35fr);grid-auto-rows:auto}
 .general-notes-pane{grid-column:1 / -1}
 
@@ -183,32 +192,45 @@ ol{padding-left:1.2rem;display:flex;flex-direction:column;gap:.4rem}code{color:v
   .transpose-panel{position:static;order:-1}
 }
 
+/* Mobile: Everything pinned to the TOP so bottom stays clear of Netlify badge */
 @media(max-width:760px){
   .layout{flex-direction:column}
-  .side{width:100%;height:auto;position:fixed;bottom:0;top:auto;z-index:5;padding:.4rem .4rem calc(.4rem + env(safe-area-inset-bottom));border:0;border-top:1px solid var(--line);background:var(--panel)}
-  .side .brand,.side .side-mode{display:none}
-  .side nav{flex-direction:row;justify-content:space-around}
-  .side nav a,.link{font-size:.78rem;padding:.5rem .35rem}
-  .nav-perf{display:inline-block;color:var(--accent2);font-weight:700}
-  main{padding:1.25rem 1rem 5.5rem}
-  .perf-bar{padding:.55rem .75rem}
+  .side{width:100%;height:auto;position:sticky;top:0;bottom:auto;z-index:25;padding:.55rem .75rem;padding-top:calc(.55rem + env(safe-area-inset-top));border:0;border-bottom:1px solid var(--line);background:rgba(19,19,21,.97);backdrop-filter:blur(8px);gap:.45rem}
+  .side-top{flex-direction:row;align-items:center;justify-content:space-between;gap:.4rem}
+  .side-top .brand{font-size:.82rem;letter-spacing:.2em}
+  .side-top-actions{flex-direction:row;align-items:center;gap:.35rem}
+  .side-mode{width:auto}
+  .mobile-fs-btn{display:inline-flex;align-items:center;min-height:36px;padding:.35rem .55rem;font-size:.76rem}
+  .mobile-out{display:inline-block;padding:.35rem .5rem;font-size:.78rem;color:var(--muted)}
+  .desktop-out{display:none}
+  .side nav{flex-direction:row;gap:.25rem;overflow-x:auto;padding-bottom:.1rem}
+  .side nav a{font-size:.8rem;padding:.42rem .65rem;white-space:nowrap}
+  .side nav a.on{box-shadow:inset 0 -2px var(--accent)}
+  main{padding:1rem 1rem 4.25rem}
+
+  .perf-bar{padding:.5rem .75rem;gap:.45rem}
   .perf-song-nav{width:100%}
   .perf-song-nav select{flex:1;min-width:0;max-width:none}
+  .perf-right-group{width:100%;justify-content:space-between}
   .drum-grid{grid-template-columns:1fr}
   .drum-cues-pane{grid-column:auto}
 }
 
-/* Mobile landscape optimization: placed after 760px rules so landscape panes always win */
+/* Mobile landscape optimization: single compact top bar + side-by-side stage panes */
 @media(orientation:landscape) and (max-height:540px){
-  .perf-bar{padding:.35rem .75rem;gap:.4rem}
+  .perf-bar{flex-direction:row;align-items:center;justify-content:space-between;padding:.35rem .7rem;gap:.4rem}
+  .perf-bar-top{order:2}
+  .perf-bar-controls{order:1;flex:1;min-width:0;flex-wrap:nowrap}
   .perf-brand{display:none}
-  .perf-stage{padding:.55rem .75rem .75rem;gap:.55rem}
+  .perf-song-nav{width:auto;flex:1;min-width:140px;max-width:260px}
+  .perf-right-group{width:auto}
+  .perf-stage{padding:.55rem .75rem 3.75rem;gap:.55rem}
   .perf-title{font-size:1.15rem}
   .card.stage-pane,.transpose-panel,.drum-bpm-card{padding:.75rem}
   .guitar-grid{grid-template-columns:minmax(200px,38%) 1fr}
   .bass-grid{grid-template-columns:minmax(210px,45%) 1fr}
   .keys-studio-grid{grid-template-columns:1fr 245px}
-  .transpose-panel{position:sticky;top:3.3rem;order:0;gap:.5rem}
+  .transpose-panel{position:sticky;top:3.4rem;order:0;gap:.5rem}
   .tr-btn{min-height:42px;font-size:.85rem}
   .drum-grid{grid-template-columns:180px 1fr 1fr}
   .drum-cues-pane{grid-column:auto}
